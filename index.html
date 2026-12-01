@@ -159,6 +159,7 @@
   .block[data-type="title"]+.block.has-bg,.block[data-type="h1"]+.block.has-bg,.block[data-type="h2"]+.block.has-bg,.block[data-type="h3"]+.block.has-bg,.block[data-type="h4"]+.block.has-bg,.block[data-type="h5"]+.block.has-bg{padding-top:.3em;margin-top:1em}
   .block>.bgrip{position:absolute;left:-24px;top:3px;display:none;align-items:center;justify-content:center;width:18px;height:22px;color:var(--muted);cursor:grab;border-radius:5px;font-size:12px;letter-spacing:-3px;padding-right:2px;background:var(--card);box-shadow:inset 0 0 0 1px var(--line);z-index:5;-webkit-user-select:none;user-select:none}
   body.alt-grip .block>.bgrip{display:flex}
+  body.ios-ed .block>.bgrip{touch-action:none;-webkit-user-select:none;user-select:none;-webkit-touch-callout:none}
   .colcell .block>.bgrip{left:-18px}
   .block>.bgrip:hover{background:var(--red);color:#fff;box-shadow:none}
   .block>.bgrip:active{cursor:grabbing}
@@ -3039,7 +3040,8 @@ try{ if('scrollRestoration' in history) history.scrollRestoration='manual'; }cat
   }
   function enterSplit(be,b){
     var c=ctx(b.id); if(!c) return;
-    var sp=splitHTML(be); b.html=sanitize(sp.before); be.innerHTML=b.html;
+    var sp=splitHTML(be); b.html=sanitize(sp.before);
+    /* 入力中の行の中身は書き換えない（iPadなどで、書き換えると直前に打った文字が消えるため） */
     var cont={bullet:'bullet',todo:'todo'};
     if((b.type==='bullet'||b.type==='todo')&&be.textContent===''){ b.type='p'; be.dataset.ph=ph('p'); reType(b); persist(); return; }
     var nb=newBlock(cont[b.type]||'p', sanitize(sp.after));
@@ -3052,7 +3054,10 @@ try{ if('scrollRestoration' in history) history.scrollRestoration='manual'; }cat
   }
   var _composing=false;
   doc.addEventListener('compositionstart',function(){ _composing=true; });
-  doc.addEventListener('compositionend',function(){ _composing=false; var cc=curCtx(); if(cc){ cc.b.html=sanitize(cc.be.innerHTML); scheduleSave(); maybeSlash(cc.be,cc.b); } });
+  var _pendEnter=false;
+  doc.addEventListener('compositionend',function(){ _composing=false; var cc=curCtx(); if(cc){ cc.b.html=sanitize(cc.be.innerHTML); scheduleSave(); maybeSlash(cc.be,cc.b); }
+    /* 変換中に押された改行は、確定のあとで行う */
+    if(_pendEnter){ _pendEnter=false; setTimeout(function(){ var c2=curCtx(); if(c2){ c2.b.html=sanitize(c2.be.innerHTML); doEnter(c2.be,c2.b); } },0); } });
   doc.addEventListener('input',function(e){ var hb=e.target&&e.target.closest&&e.target.closest('.block.has-bg'); if(hb) bgCenterSoon(); });
   doc.addEventListener('input',function(){ userInteracted=true; if(_composing) return; var cc=curCtx(); if(!cc) return; cc.b.html=cc.be.innerHTML; scheduleSave(); maybeSlash(cc.be,cc.b); });
   doc.addEventListener('keydown',function(e){ var cc=curCtx(); if(!cc) return; onKey(e,cc.be,cc.b); });
@@ -3175,6 +3180,7 @@ try{ if('scrollRestoration' in history) history.scrollRestoration='manual'; }cat
     }catch(err){ try{ state.blocks=JSON.parse(snap); render(); }catch(_){} }
   }
   doc.addEventListener('beforeinput',function(e){
+    if((_composing||e.isComposing)&&(e.inputType==='insertParagraph'||e.inputType==='insertLineBreak')){ e.preventDefault(); _pendEnter=true; return; }
     if(_composing) return; userInteracted=true;
     var it=e.inputType||''; var multi=selectionBes();
     if(it==='insertText'||it==='insertReplacementText'){
@@ -3185,7 +3191,7 @@ try{ if('scrollRestoration' in history) history.scrollRestoration='manual'; }cat
       e.preventDefault();
       if(menu.classList.contains('show')){ var s=menu.querySelector('button.sel')||menu.querySelector('button'); if(s) s.click(); return; }
       if(multi){ safeMulti('', true); return; }
-      var cc=curCtx(); if(cc) doEnter(cc.be,cc.b);
+      var cc=curCtx(); if(cc){ cc.b.html=sanitize(cc.be.innerHTML); doEnter(cc.be,cc.b); }
       return;
     }
     if(it==='insertFromPaste'){ return; }
@@ -3298,7 +3304,7 @@ try{ if('scrollRestoration' in history) history.scrollRestoration='manual'; }cat
     var c=id?ctx(id):null; if(!c) return;
     var nm=isCtn(c.b.type)?(c.b.type==='columns'?'この2段組を削除':'この枠を削除'):'この行を削除';
     menuMode='grip'; menuTargetId=id;
-    menu.innerHTML='<button data-act="copy"><span class="ic">⧉</span><span class="nm">'+(isCtn(c.b.type)?(c.b.type==='columns'?'この2段組をコピー':'この枠をコピー'):'この行をコピー')+'</span></button><button data-act="below"><span class="ic">↵</span><span class="nm">'+(isCtn(c.b.type)?'この枠の下に行を追加':'この下に行を追加')+'</span></button><button data-act="del"><span class="ic">🗑</span><span class="nm">'+nm+'</span></button>';
+    menu.innerHTML='<button data-act="copy"><span class="ic">⧉</span><span class="nm">'+(isCtn(c.b.type)?(c.b.type==='columns'?'この2段組をコピー':'この枠をコピー'):'この行をコピー')+'</span></button><button data-act="below"><span class="ic">↵</span><span class="nm">'+(isCtn(c.b.type)?'この枠の下に行を追加':'この下に行を追加')+'</span></button>'+((scnClip&&scnClip.kind==='blocks')?'<button data-act="paste"><span class="ic">📋</span><span class="nm">コピーした行・枠をこの下に貼り付け</span></button>':'')+'<button data-act="del"><span class="ic">🗑</span><span class="nm">'+nm+'</span></button>';
     menu.style.top=(y+window.scrollY+2)+'px'; var vw=document.documentElement.clientWidth; var left=x+window.scrollX; if(left+200>window.scrollX+vw) left=window.scrollX+vw-204; menu.style.left=left+'px';
     var f=menu.querySelector('button'); if(f) f.classList.add('sel'); menu.classList.add('show');
   }
@@ -3362,7 +3368,8 @@ try{ if('scrollRestoration' in history) history.scrollRestoration='manual'; }cat
     else if(act==='down'&&c.i<c.arr.length-1){ var a2=c.arr; var t2=a2[c.i+1]; a2[c.i+1]=a2[c.i]; a2[c.i]=t2; render(); }
     else if(act==='dup'){ var cp=JSON.parse(JSON.stringify(c.b)); (function re(x){x.id=nid(); (x.children||[]).forEach(re);})(cp); c.arr.splice(c.i+1,0,cp); render(); }
     else if(act==='below'){ addLineBelow(menuTargetId); return; }
-    else if(act==='copy'){ gripCopyData=JSON.parse(JSON.stringify([c.b])); try{ document.execCommand('copy'); }catch(_){ } gripCopyData=null; return; }
+    else if(act==='copy'){ var gcd=JSON.parse(JSON.stringify([c.b])), gtx=gcd.map(blockPlainText).join('\n'); scnClipKeep({kind:'blocks',data:gcd,text:gtx}); gripCopyData=gcd; var okc=false; try{ okc=document.execCommand('copy'); }catch(_){ } if(gripCopyData&&navigator.clipboard&&navigator.clipboard.writeText){ try{ navigator.clipboard.writeText(gtx).catch(function(){}); }catch(_){ } } gripCopyData=null; return; }
+    else if(act==='paste'){ if(scnClip&&scnClip.kind==='blocks'){ var pnb=cloneBlocksNewIds(scnClip.data); pnb.forEach(function(nb,k){ c.arr.splice(c.i+1+k,0,nb); }); fixEmptyCols(); render(); } }
     else if(act==='del'){ c.arr.splice(c.i,1); if(!state.blocks.length) state.blocks.push(newBlock('p','')); fixEmptyCols(); render(); }
     persist();
   }
@@ -3402,7 +3409,7 @@ try{ if('scrollRestoration' in history) history.scrollRestoration='manual'; }cat
   window.addEventListener('scroll',function(){ if(curImg&&imgRz.style.display!=='none') positionImgRz(); }, true);
   window.addEventListener('resize',function(){ if(curImg&&imgRz.style.display!=='none') positionImgRz(); });
 
-  document.addEventListener('click',function(e){ if(!menu.contains(e.target) && !e.target.classList.contains('grip')) hideMenu(); });
+  document.addEventListener('click',function(e){ if(!menu.contains(e.target) && !e.target.classList.contains('grip') && !(IOS && e.target.closest && e.target.closest('.bgrip'))) hideMenu(); });
 
   /* ---- ドラッグ並べ替え（同一配列内） ---- */
   var dragId=null;
@@ -3410,11 +3417,36 @@ try{ if('scrollRestoration' in history) history.scrollRestoration='manual'; }cat
   document.addEventListener('keydown',function(e){ if(e.key==='Alt'||e.keyCode===18) document.body.classList.add('alt-grip'); });
   document.addEventListener('keyup',function(e){ if(e.key==='Alt'||e.keyCode===18) document.body.classList.remove('alt-grip'); });
   window.addEventListener('blur',function(){ document.body.classList.remove('alt-grip'); });
+  /* iPad・iPhone：「⋮⋮」をタップでメニュー、押したまま動かして並べ替え（ブラウザのドラッグに頼らない） */
+  var IOS=/iPad|iPhone|iPod/.test(navigator.userAgent)||(navigator.platform==='MacIntel'&&navigator.maxTouchPoints>1);
+  if(IOS){
+    document.body.classList.add('ios-ed');
+    doc.addEventListener('pointerdown',function(e){ var grip=e.target.closest&&e.target.closest('.bgrip'); if(!grip) return; var blk=grip.closest('.block'); if(!blk) return; e.preventDefault(); e.stopPropagation();
+      var id=blk.dataset.id, sx=e.clientX, sy=e.clientY, moving=false, over=null;
+      try{ grip.setPointerCapture(e.pointerId); }catch(_){}
+      function clr(){ [].forEach.call(doc.querySelectorAll('.block,.colcell'),function(x){x.classList.remove('dragging','drag-over');}); }
+      function mv(ev){ if(!moving&&Math.abs(ev.clientX-sx)+Math.abs(ev.clientY-sy)<8) return; if(!moving){ moving=true; blk.classList.add('dragging'); } ev.preventDefault();
+        var el=document.elementFromPoint(ev.clientX,ev.clientY); var o=el&&el.closest?el.closest('.block,.colcell'):null; if(o&&!doc.contains(o)) o=null; [].forEach.call(doc.querySelectorAll('.drag-over'),function(x){x.classList.remove('drag-over');}); over=o; if(o) o.classList.add('drag-over'); }
+      function up(ev){ grip.removeEventListener('pointermove',mv); grip.removeEventListener('pointerup',up); grip.removeEventListener('pointercancel',up); try{ grip.releasePointerCapture(e.pointerId); }catch(_){}
+        clr();
+        if(!moving){ openGripMenu(id, ev.clientX, ev.clientY); return; }
+        if(!over) return; var overId=over.dataset.id; if(!overId||overId===id||isWithin(id,overId)) return;
+        var cf=ctx(id); if(!cf) return; var moved=cf.arr.splice(cf.i,1)[0]; var ct=ctx(overId); if(!ct){ cf.arr.splice(cf.i,0,moved); render(); return; }
+        if(over.classList.contains('colcell')){ (ct.b.children=ct.b.children||[]).push(moved); } else { ct.arr.splice(ct.i,0,moved); }
+        fixEmptyCols(); render(); persist(); }
+      grip.addEventListener('pointermove',mv); grip.addEventListener('pointerup',up); grip.addEventListener('pointercancel',up);
+    }, true);
+    doc.addEventListener('dragstart',function(e){ if(e.target.closest&&e.target.closest('.bgrip')) e.preventDefault(); }, true);
+  }
   doc.addEventListener('dragend',function(){ dragId=null; [].forEach.call(doc.querySelectorAll('.block,.colcell'),function(x){x.classList.remove('dragging','drag-over');}); });
   doc.addEventListener('dragover',function(e){ if(!dragId)return; e.preventDefault(); var over=e.target.closest('.block,.colcell'); if(!over)return; [].forEach.call(doc.querySelectorAll('.block,.colcell'),function(x){x.classList.remove('drag-over');}); over.classList.add('drag-over'); });
   function isWithin(ancestorId,id){ var c=ctx(ancestorId); if(!c) return false; var found=false; (function walk(arr){ (arr||[]).forEach(function(x){ if(x.id===id) found=true; if(x.children) walk(x.children); }); })(c.b.children); return found; }
   /* ---- 装飾を丸ごと保持するコピー / 切り取り / 貼り付け（段落跨ぎ対応） ---- */
   var SCN_BLOCKS='application/x-scn-blocks', SCN_INLINE='application/x-scn-inline';
+  /* iPadのSafariなどでは独自形式のコピー内容が読めないため、最後にコピーした内容を覚えておき、同じ文字が貼り付けられたらそれを使う */
+  var scnClip=null;
+  function scnClipNorm(t){ return String(t||'').replace(/\r\n?/g,'\n').replace(/\u00a0/g,' ').replace(/\s+$/,'').replace(/^\s+/,''); }
+  function scnClipKeep(o){ o.text=scnClipNorm(o.text); scnClip=o; }
   function cloneBlocksNewIds(arr){
     var cloned=JSON.parse(JSON.stringify(arr)), map={};
     (function assign(list){ list.forEach(function(b){ var old=b.id; b.id=nid(); if(old) map[old]=b.id; if(b.children) assign(b.children); }); })(cloned);
@@ -3457,7 +3489,7 @@ try{ if('scrollRestoration' in history) history.scrollRestoration='manual'; }cat
     if(partial){
       var r=sel.getRangeAt(0); var tmp=document.createElement('div'); tmp.appendChild(wrapInlineAncestors(r,be0));
       var html=sanitize(tmp.innerHTML);
-      cd.setData(SCN_INLINE, html); cd.setData('text/html', html); cd.setData('text/plain', r.toString());
+      cd.setData(SCN_INLINE, html); cd.setData('text/html', html); cd.setData('text/plain', r.toString()); scnClipKeep({kind:'inline',html:html,text:r.toString()});
       e.preventDefault();
       if(isCut){ document.execCommand('delete'); var c0=ctx(be0.dataset.id); if(c0) c0.b.html=sanitize(be0.innerHTML); persist(); }
       return;
@@ -3472,7 +3504,7 @@ try{ if('scrollRestoration' in history) history.scrollRestoration='manual'; }cat
     var payload=JSON.parse(JSON.stringify(topBlocks));
     if(sameArr) trimPartialBlocks(payload, sel.getRangeAt(0));
     cd.setData(SCN_BLOCKS, JSON.stringify(payload));
-    cd.setData('text/plain', payload.map(blockPlainText).join('\n'));
+    cd.setData('text/plain', payload.map(blockPlainText).join('\n')); scnClipKeep({kind:'blocks',data:payload,text:payload.map(blockPlainText).join('\n')});
     try{ cd.setData('text/html', payload.map(staticBlockHTML).join('')); }catch(_){}
     e.preventDefault();
     if(isCut){
@@ -3489,7 +3521,7 @@ try{ if('scrollRestoration' in history) history.scrollRestoration='manual'; }cat
     if(!gripCopyData||!e.clipboardData) return;
     var payload=gripCopyData; gripCopyData=null;
     e.clipboardData.setData(SCN_BLOCKS, JSON.stringify(payload));
-    e.clipboardData.setData('text/plain', payload.map(blockPlainText).join('\n'));
+    e.clipboardData.setData('text/plain', payload.map(blockPlainText).join('\n')); scnClipKeep({kind:'blocks',data:payload,text:payload.map(blockPlainText).join('\n')});
     try{ e.clipboardData.setData('text/html', payload.map(staticBlockHTML).join('')); }catch(_){}
     e.preventDefault(); e.stopImmediatePropagation();
   }, true);
@@ -3537,6 +3569,7 @@ try{ if('scrollRestoration' in history) history.scrollRestoration='manual'; }cat
     var blocksJson='', inlineHtml='';
     try{ blocksJson=cd.getData(SCN_BLOCKS)||''; }catch(_){}
     try{ inlineHtml=cd.getData(SCN_INLINE)||''; }catch(_){}
+    if(!blocksJson&&!inlineHtml&&scnClip){ var ptx=''; try{ ptx=cd.getData('text/plain')||''; }catch(_){} if(ptx&&scnClipNorm(ptx)===scnClip.text){ if(scnClip.kind==='blocks') blocksJson=JSON.stringify(scnClip.data); else inlineHtml=scnClip.html; } }
     if(blocksJson){ e.preventDefault(); var arr=null; try{ arr=JSON.parse(blocksJson); }catch(_){ } if(arr&&arr.length){ pasteBlocks(arr); } return; }
     if(inlineHtml){ e.preventDefault(); if(selectionBes()){ try{ replaceMultiBlockSelection(''); }catch(_){ } } insertInlineHTML(inlineHtml); return; }
     var txt=cd.getData('text/plain'); if(txt==null||txt==='') return;
