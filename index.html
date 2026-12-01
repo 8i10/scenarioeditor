@@ -3179,6 +3179,8 @@ try{ if('scrollRestoration' in history) history.scrollRestoration='manual'; }cat
       }
     }catch(err){ try{ state.blocks=JSON.parse(snap); render(); }catch(_){} }
   }
+  var _lastDelKey=0;
+  doc.addEventListener('keydown',function(e){ if((e.key==='Backspace'||e.key==='Delete'||e.keyCode===8||e.keyCode===46)&&!e.isComposing&&e.keyCode!==229) _lastDelKey=Date.now(); }, true);
   doc.addEventListener('beforeinput',function(e){
     if((_composing||e.isComposing)&&(e.inputType==='insertParagraph'||e.inputType==='insertLineBreak')){ e.preventDefault(); _pendEnter=true; return; }
     if(_composing) return; userInteracted=true;
@@ -3202,11 +3204,14 @@ try{ if('scrollRestoration' in history) history.scrollRestoration='manual'; }cat
       var cc2=curCtx(); if(!cc2) return;
       /* 文字を範囲選択しているときは、その文字だけを消す（行の結合はしない） */
       var selD=window.getSelection(); if(selD.rangeCount && !selD.isCollapsed) return;
+      /* 行をまたぐ削除（前の行とつなぐ等）は、Backspace／Deleteキーが実際に押されたときだけ行う。
+         iPadなどは文字入力中にもキーを押さずに削除を送ってくることがあり、イベント行の「！」などが消えてしまうため */
+      var realKey=(Date.now()-_lastDelKey)<800;
       if(/Forward/i.test(it)){
-        if(atEnd(cc2.be) && !isCtn(cc2.b.type)){ if(doDeleteEnd(cc2.be,cc2.b)) e.preventDefault(); }
+        if(atEnd(cc2.be) && !isCtn(cc2.b.type)){ if(!realKey){ e.preventDefault(); return; } if(doDeleteEnd(cc2.be,cc2.b)) e.preventDefault(); }
         return;
       }
-      if(atStart(cc2.be)){ if(doBackspaceStart(cc2.be,cc2.b)) e.preventDefault(); }
+      if(atStart(cc2.be)){ if(!realKey && !(cc2.b.type==='p'&&beEmpty(cc2.be))){ e.preventDefault(); return; } if(doBackspaceStart(cc2.be,cc2.b)) e.preventDefault(); }
       return;
     }
   });
