@@ -2992,7 +2992,21 @@ try{ if('scrollRestoration' in history) history.scrollRestoration='manual'; }cat
   function reType(b){
     var wrap=doc.querySelector('.block[data-id="'+b.id+'"]'); if(!wrap) return;
     if(b.type==='ccard0') headlessCard(b);
-    var nw=blockEl(b); wrap.parentNode.replaceChild(nw,wrap);
+    var nw=blockEl(b);
+    /* 枠などでない行は、入力中の文字の要素（.be）をそのまま残して周りだけ差し替える（iPadで入力位置を見失わないように） */
+    var obe=wrap.querySelector(':scope>.be'), nbe=nw.querySelector(':scope>.be');
+    if(obe&&nbe&&!isCtn(b.type)&&!wrap.querySelector(':scope>.children')&&!nw.querySelector(':scope>.children')){
+      [].slice.call(obe.attributes).forEach(function(a){ if(!nbe.hasAttribute(a.name)) obe.removeAttribute(a.name); });
+      [].slice.call(nbe.attributes).forEach(function(a){ obe.setAttribute(a.name,a.value); });
+      [].slice.call(wrap.attributes).forEach(function(a){ if(!nw.hasAttribute(a.name)) wrap.removeAttribute(a.name); });
+      [].slice.call(nw.attributes).forEach(function(a){ wrap.setAttribute(a.name,a.value); });
+      [].slice.call(wrap.childNodes).forEach(function(x){ if(x!==obe) wrap.removeChild(x); });
+      var kids=[].slice.call(nw.childNodes), at=kids.indexOf(nbe);
+      kids.forEach(function(x,k){ if(k<at) wrap.insertBefore(x,obe); else if(k>at) wrap.appendChild(x); });
+      var sl=window.getSelection(); if(!(sl.rangeCount&&obe.contains(sl.anchorNode))) setCaretEnd(obe);
+      return;
+    }
+    wrap.parentNode.replaceChild(nw,wrap);
     var be=(b.type==='ccard0')?nw.querySelector('.children .be'):nw.querySelector('.be'); if(be) setCaretEnd(be);
   }
 
@@ -3055,11 +3069,27 @@ try{ if('scrollRestoration' in history) history.scrollRestoration='manual'; }cat
   var _composing=false;
   doc.addEventListener('compositionstart',function(){ _composing=true; });
   var _pendEnter=false;
-  doc.addEventListener('compositionend',function(){ _composing=false; var cc=curCtx(); if(cc){ cc.b.html=sanitize(cc.be.innerHTML); scheduleSave(); maybeSlash(cc.be,cc.b); }
+  doc.addEventListener('compositionend',function(){ _composing=false; var cc=curCtx(); if(!cc&&rescueStray()) cc=curCtx(); if(cc){ cc.b.html=sanitize(cc.be.innerHTML); scheduleSave(); maybeSlash(cc.be,cc.b); }
     /* 変換中に押された改行は、確定のあとで行う */
     if(_pendEnter){ _pendEnter=false; setTimeout(function(){ var c2=curCtx(); if(c2){ c2.b.html=sanitize(c2.be.innerHTML); doEnter(c2.be,c2.b); } },0); } });
   doc.addEventListener('input',function(e){ var hb=e.target&&e.target.closest&&e.target.closest('.block.has-bg'); if(hb) bgCenterSoon(); });
-  doc.addEventListener('input',function(){ userInteracted=true; if(_composing) return; var cc=curCtx(); if(!cc) return; cc.b.html=cc.be.innerHTML; scheduleSave(); maybeSlash(cc.be,cc.b); });
+  /* 行の外（.beの外）に入ってしまった文字を、その行（または直前に入力していた行）へ戻す */
+  function rescueStray(){
+    var sl=window.getSelection(); if(!sl.rangeCount) return false; var n=sl.anchorNode; if(!n||!doc.contains(n)||n===doc) return false;
+    var el=n.nodeType===1?n:n.parentNode; if(el.closest&&el.closest('.be')) return false;
+    var top=n; while(top.parentNode&&top.parentNode!==doc&&!(top.parentNode.classList&&top.parentNode.classList.contains('block'))) top=top.parentNode;
+    if(top.nodeType===1&&(top.classList.contains('block')||top.getAttribute('contenteditable')==='false')) return false;
+    var tx=top.textContent||''; if(!tx.replace(/[\s\u200b]/g,'')) return false;
+    var host=top.parentNode&&top.parentNode.classList&&top.parentNode.classList.contains('block')?top.parentNode:null;
+    var be=host?host.querySelector(':scope>.be,:scope>.chead>.be'):null;
+    if(!be&&focusedId) be=doc.querySelector('.block[data-id="'+focusedId+'"] .be');
+    if(!be) return false;
+    if(top.nodeType===3) be.appendChild(document.createTextNode(tx)); else { while(top.firstChild) be.appendChild(top.firstChild); }
+    if(top.parentNode) top.parentNode.removeChild(top);
+    setCaretEnd(be); var c=ctx(be.dataset.id); if(c){ c.b.html=sanitize(be.innerHTML); scheduleSave(); }
+    return true;
+  }
+  doc.addEventListener('input',function(){ userInteracted=true; if(_composing) return; var cc=curCtx(); if(!cc&&rescueStray()) cc=curCtx(); if(!cc) return; cc.b.html=cc.be.innerHTML; scheduleSave(); maybeSlash(cc.be,cc.b); });
   doc.addEventListener('keydown',function(e){ var cc=curCtx(); if(!cc) return; onKey(e,cc.be,cc.b); });
   doc.addEventListener('blur',function(){ var cc=curCtx(); if(cc){ cc.b.html=sanitize(cc.be.innerHTML); } persist(); }, true);
   function doEnter(be,b){
@@ -4175,6 +4205,7 @@ try{ if('scrollRestoration' in history) history.scrollRestoration='manual'; }cat
     if(!c){ var bs=state.blocks; if(!bs.length){ bs.push(newBlock('p','')); render(); } c=ctx(state.blocks[state.blocks.length-1].id); }
     if(!c) return;
     var b=c.b;
+    if(!isCtn(b.type)){ var obe0=doc.querySelector('.block[data-id="'+b.id+'"]>.be'); if(obe0) b.html=sanitize(obe0.innerHTML); }
     b.type=type;
     if(isCtn(type)&&!b.children) b.children=[];
     if(isCtn(type)&&!b.html) b.html=defLabel(type);
