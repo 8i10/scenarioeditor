@@ -3196,6 +3196,8 @@ try{ if('scrollRestoration' in history) history.scrollRestoration='manual'; }cat
     }
     if(it==='insertFromPaste'){ return; }
     if(it.indexOf('delete')===0){
+      /* 変換の確定時にiPadなどが送る削除は、行頭のBackspace扱いにしない（イベントの「！」などが消えるため） */
+      if(e.isComposing||it==='deleteCompositionText'||it==='deleteByCut'||it==='deleteByDrag') return;
       if(multi){ e.preventDefault(); safeMulti('', false); return; }
       var cc2=curCtx(); if(!cc2) return;
       /* 文字を範囲選択しているときは、その文字だけを消す（行の結合はしない） */
