@@ -240,6 +240,10 @@
   .find-bar button{height:26px;border:1px solid var(--line);border-radius:6px;background:var(--bg);color:var(--text);padding:0 8px;cursor:pointer;font-size:12px;white-space:nowrap}
   .find-bar .fcnt{min-width:46px;text-align:right;color:var(--muted)}
   .find-bar .fx{border:0;background:none;font-size:14px;padding:0 4px}
+  .find-bar .ffz{display:flex;align-items:center;gap:5px;font-size:12px;color:var(--muted);cursor:pointer}
+  .find-bar .ffz input{flex:none;width:auto;height:auto;margin:0}
+  .find-bar #findColor{flex:none;width:34px;padding:0 2px}
+  .find-bar #findColorAll{flex:1}
   .block[data-type="dd1"],.block[data-type="dd2"],.block[data-type="dd3"]{display:flex!important;align-items:center;gap:8px;flex-wrap:wrap}
   .block[data-type="dd1"]>.be,.block[data-type="dd2"]>.be,.block[data-type="dd3"]>.be{flex:0 1 auto;min-width:2em}
   .dd-sel{font:inherit;font-size:.95em;padding:2px 6px;border:1px solid var(--line);border-radius:6px;background:var(--card);color:var(--text);min-width:9em;max-width:100%;cursor:pointer}
@@ -3778,9 +3782,14 @@ try{ if('scrollRestoration' in history) history.scrollRestoration='manual'; }cat
   function unitIsCurrent(un){ if(editTarget) return editTarget.kind===un.kind&&editTarget.id===un.id&&(un.kind!=='npc'||editTarget.field===un.field); return un.kind==='page'&&un.id===state.curPage; }
   function unitBlocks(un){ if(un.kind==='page'){ var p=(state.pages||[]).filter(function(x){ return x.id===un.id; })[0]; return p?p.blocks:null; } if(un.kind==='data'){ var m=(state.materials||[]).filter(function(x){ return x&&x.id===un.id; })[0]; return m&&Array.isArray(m.blocks)?m.blocks:null; } if(un.kind==='event'){ var ev=(state.events||[]).filter(function(x){ return x&&x.id===un.id; })[0]; return ev&&Array.isArray(ev.blocks)?ev.blocks:null; } if(un.kind==='npc'){ var n=state.npcs[un.i]; return (n&&n.rt&&n.rt[un.field]&&Array.isArray(n.rt[un.field].blocks))?n.rt[un.field].blocks:null; } return null; }
   function unitPlain(un){ if(un.kind!=='npc') return null; var n=state.npcs[un.i]; if(!n||unitBlocks(un)) return null; return un.field==='chat'?(n.chat||n.skills||''):(n[un.field]||''); }
+  /* 検索の一致：あいまい（＊＝任意の文字、｜＝または）にも対応 */
+  function findRe(q){ q=(q==null)?findText():q; if(!q) return null; var fz=!!(findBar&&findBar.querySelector('#findFz')&&findBar.querySelector('#findFz').checked); var e1=function(x){ return x.replace(/[.*+?^${}()|[\]\\]/g,'\\$&'); }; var src;
+    if(fz){ src=q.split(/[｜|]/).map(function(x){ return x.trim(); }).filter(Boolean).map(function(x){ return x.split(/[＊*]/).map(e1).join('[^\\n]*?'); }).join('|'); } else src=e1(q);
+    if(!src) return null; try{ return new RegExp(src,'gi'); }catch(_){ return null; } }
+  function eachMatch(str,re,cb){ if(!re) return; re.lastIndex=0; var m; while((m=re.exec(str))){ if(!m[0].length){ re.lastIndex++; continue; } cb(m.index,m[0].length,m[0]); } }
   function unitCount(un,q){ if(unitIsCurrent(un)) return findHits.length; var bl=unitBlocks(un); if(bl){ var n=0; (function walk(a){ (a||[]).forEach(function(b){ n+=countInHtml(b.html,q); if(b.children) walk(b.children); }); })(bl); return n; } var t=unitPlain(un); return t?countInHtml(esc(t),q):0; }
-  function unitReplace(un,q,rep,t){ var bl=unitBlocks(un), n=0; if(bl){ (function walk(a){ (a||[]).forEach(function(b){ var r2=replaceInHtml(b.html,q,rep); if(r2.n){ b.html=r2.html; n+=r2.n; if(t&&!isCtn(b.type)) b.type=t; } if(b.children) walk(b.children); }); })(bl); return n; }
-    var pt=unitPlain(un); if(!pt) return 0; var nn=state.npcs[un.i], lo=pt.toLowerCase(), ql=q.toLowerCase(), out='', k=0, last=0; var rp=String(rep).replace(/\\n/g,'\n'); while((k=lo.indexOf(ql,k))>=0){ out+=pt.slice(last,k)+rp; n++; k+=q.length; last=k; } if(!n) return 0; out+=pt.slice(last); if(un.field==='chat'){ nn.chat=out; } else nn[un.field]=out; return n; }
+  function unitReplace(un,q,rep,t){ var bl=unitBlocks(un), n=0; if(bl){ (function walk(a){ (a||[]).forEach(function(b){ if(t&&isCtn(t)){ if(!isCtn(b.type)&&boxify(b,t,q,rep)) n++; else if(b.children) walk(b.children); return; } var r2=replaceInHtml(b.html,q,rep); if(r2.n){ b.html=r2.html; n+=r2.n; if(t&&!isCtn(b.type)) b.type=t; } if(b.children) walk(b.children); }); })(bl); return n; }
+    var pt=unitPlain(un); if(!pt) return 0; var nn=state.npcs[un.i], out='', last=0; var rp=String(rep).replace(/\\n/g,'\n'); eachMatch(pt,findRe(q),function(k,len){ out+=pt.slice(last,k)+rp; n++; last=k+len; }); if(!n) return 0; out+=pt.slice(last); if(un.field==='chat'){ nn.chat=out; } else nn[un.field]=out; return n; }
   function openUnit(un){
     if(un.kind==='page'){ if(editTarget){ detachEntryEdit(); } if(un.id!==state.curPage) switchPage(un.id); else render(); return; }
     if(editTarget) detachEntryEdit();
@@ -3789,15 +3798,24 @@ try{ if('scrollRestoration' in history) history.scrollRestoration='manual'; }cat
     else if(un.kind==='npc'){ openMat('npc'); npcExpanded[un.id]=true; openNpcField(un.i,un.field); }
   }
   function textNodesOf(root){ var out=[], tw=document.createTreeWalker(root,NodeFilter.SHOW_TEXT,null), n; while((n=tw.nextNode())) out.push(n); return out; }
-  function countInHtml(html,q){ if(!html||!q) return 0; var d=document.createElement('div'); d.innerHTML=html; var ql=q.toLowerCase(), n=0; textNodesOf(d).forEach(function(t){ var s=t.data.toLowerCase(), k=0; while((k=s.indexOf(ql,k))>=0){ n++; k+=q.length; } }); return n; }
-  function replaceInHtml(html,q,rep){ var d=document.createElement('div'); d.innerHTML=html||''; var ql=q.toLowerCase(), n=0; textNodesOf(d).forEach(function(t){ var s=t.data, sl=s.toLowerCase(), k=0, last=0, f=null; while((k=sl.indexOf(ql,k))>=0){ f=f||document.createDocumentFragment(); if(k>last) f.appendChild(document.createTextNode(s.slice(last,k))); if(rep) f.appendChild(repFrag(rep)); n++; k+=q.length; last=k; } if(f){ if(last<s.length) f.appendChild(document.createTextNode(s.slice(last))); t.parentNode.replaceChild(f,t); } }); return {html:n?sanitize(d.innerHTML):html, n:n}; }
+  function countInHtml(html,q){ if(!html||!q) return 0; var d=document.createElement('div'); d.innerHTML=html; var re=findRe(q), n=0; textNodesOf(d).forEach(function(t){ eachMatch(t.data,re,function(){ n++; }); }); return n; }
+  /* 一致した文字を置き換える（mk を渡すと、一致した文字を包む要素を作る：色付けなど） */
+  function replaceInHtml(html,q,rep,mk){ var d=document.createElement('div'); d.innerHTML=html||''; var re=findRe(q), n=0; textNodesOf(d).forEach(function(t){ var s=t.data, last=0, f=null; eachMatch(s,re,function(k,len,m){ f=f||document.createDocumentFragment(); if(k>last) f.appendChild(document.createTextNode(s.slice(last,k))); if(mk) f.appendChild(mk(m)); else if(rep) f.appendChild(repFrag(rep)); n++; last=k+len; }); if(f){ if(last<s.length) f.appendChild(document.createTextNode(s.slice(last))); t.parentNode.replaceChild(f,t); } }); return {html:n?sanitize(d.innerHTML):html, n:n}; }
+  /* 行を枠に変える：置換後の文字（空なら一致した文字）を枠の見出しに、残りの文字を枠の中に入れる */
+  function boxify(b,t,q,rep){ var d=document.createElement('div'); d.innerHTML=b.html||''; var re=findRe(q), hit=null;
+    textNodesOf(d).some(function(tn){ var got=null; eachMatch(tn.data,re,function(k,len,m){ if(!got) got={k:k,len:len,m:m}; }); if(got){ hit=got.m; tn.data=tn.data.slice(0,got.k)+tn.data.slice(got.k+got.len); return true; } return false; });
+    if(hit==null) return false;
+    var rest=sanitize(d.innerHTML).replace(/^(?:\s|&nbsp;|<br\s*\/?>)+/i,'').replace(/(?:\s|&nbsp;|<br\s*\/?>)+$/i,'');
+    var hd=document.createElement('div'); hd.appendChild(rep?repFrag(rep):document.createTextNode(hit));
+    b.type=t; b.html=(t==='ccard0')?'':(sanitize(hd.innerHTML)||defLabel(t)); b.children=[newBlock('p',rest)]; b.collapsed=false;
+    return true; }
 
   function findText(){ return findBar?findBar.querySelector('#findQ').value:''; }
   function collectFind(){
     findHits=[]; var q=findText(); if(q && findAllScope() && !findUnits().some(unitIsCurrent)) q=''; /* 表示中の場所が範囲外なら、ここでは探さない */
-    if(q){ var ql=q.toLowerCase();
+    if(q){ var reF=findRe(q);
       var tw=document.createTreeWalker(doc,NodeFilter.SHOW_TEXT,{acceptNode:function(n){ var p=n.parentNode; if(!p||!p.closest) return NodeFilter.FILTER_REJECT; var be=p.closest('.be'); if(!be||!doc.contains(be)) return NodeFilter.FILTER_REJECT; if(p.closest('[contenteditable="false"]')&&!p.closest('[contenteditable="false"]').contains(be)) return NodeFilter.FILTER_REJECT; return NodeFilter.FILTER_ACCEPT; }});
-      var n; while((n=tw.nextNode())){ var t=n.data.toLowerCase(), k=0; while((k=t.indexOf(ql,k))>=0){ var r=document.createRange(); r.setStart(n,k); r.setEnd(n,k+q.length); findHits.push(r); k+=q.length; } }
+      var n; while((n=tw.nextNode())){ (function(n){ eachMatch(n.data,reF,function(k,len){ var r=document.createRange(); r.setStart(n,k); r.setEnd(n,k+len); findHits.push(r); }); })(n); }
     }
     if(findIdx>=findHits.length) findIdx=findHits.length-1;
     paintFind();
@@ -3832,14 +3850,36 @@ try{ if('scrollRestoration' in history) history.scrollRestoration='manual'; }cat
   /* 置換後の文字：改行（Shift+Enter・「改行」ボタン・\n）は行内の改行にする */
   function repFrag(t){ var f=document.createDocumentFragment(); String(t).replace(/\r/g,'').split(/\n|\\n/).forEach(function(part,i){ if(i) f.appendChild(document.createElement('br')); if(part) f.appendChild(document.createTextNode(part)); }); return f; }
   /* 置換した行の種類（右メニューの項目）を変える */
-  function findTypeOptions(){ var groups=[], cur={cat:'',items:[]}; groups.push(cur); TYPES.forEach(function(x){ if(x.cat){ cur={cat:x.cat,items:[]}; groups.push(cur); } if(x.hidden||isCtn(x.t)) return; cur.items.push(x); });
+  function findTypeOptions(){ var groups=[], cur={cat:'',items:[]}, boxes=[]; groups.push(cur); TYPES.forEach(function(x){ if(x.cat){ cur={cat:x.cat,items:[]}; groups.push(cur); } if(x.hidden||x.t==='columns'||x.t==='col') return; if(isCtn(x.t)){ boxes.push(x); return; } cur.items.push(x); });
     var opt=function(x){ return '<option value="'+x.t+'">'+esc(x.nm)+'</option>'; };
-    return '<option value="">行の種類：変更しない</option>'+groups.filter(function(g){ return g.items.length; }).map(function(g){ return g.cat?('<optgroup label="'+esc(g.cat)+'">'+g.items.map(opt).join('')+'</optgroup>'):g.items.map(opt).join(''); }).join(''); }
+    return '<option value="">行の種類：変更しない</option>'+(boxes.length?'<optgroup label="枠・トグル（置換後の文字を見出しに、残りを中に）">'+boxes.map(opt).join('')+'</optgroup>':'')+groups.filter(function(g){ return g.items.length; }).map(function(g){ return g.cat?('<optgroup label="'+esc(g.cat)+'">'+g.items.map(opt).join('')+'</optgroup>'):g.items.map(opt).join(''); }).join(''); }
   function findRetype(ids){ var t=findBar&&findBar.querySelector('#findType').value; if(!t) return; var any=false; ids.forEach(function(id){ var c=ctx(id); if(!c||isCtn(c.b.type)||c.b.type===t) return; c.b.type=t; any=true; }); if(any) render(); }
   function hitBlockId(r){ var n=r.startContainer; var p=n&&(n.nodeType===3?n.parentNode:n); var be=p&&p.closest&&p.closest('.be'); return be?be.dataset.id:null; }
+  /* 枠・トグルへの置換：一致のある行を枠にする */
+  function boxFind(all,t,rep){
+    var q=findText(), n=0, curIn=!findAllScope()||findUnits().some(unitIsCurrent);
+    var hits=all?(curIn?findHits:[]):(findIdx>=0?[findHits[findIdx]]:[]);
+    if(!all&&!hits.length){ gotoFind(1); return; }
+    var rids=[]; hits.forEach(function(h){ var id=hitBlockId(h); if(id&&rids.indexOf(id)<0) rids.push(id); });
+    rids.forEach(function(id){ var c=ctx(id); if(!c||isCtn(c.b.type)) return; var be=doc.querySelector('.block[data-id="'+id+'"] .be'); if(be) c.b.html=sanitize(be.innerHTML); if(boxify(c.b,t,q,rep)) n++; });
+    if(all&&findAllScope()) findUnits().forEach(function(un){ if(unitIsCurrent(un)) return; n+=unitReplace(un,q,rep,t); });
+    render(); persist(); findIdx=-1; collectFind();
+    if(all) setTimeout(function(){ if(findBar) findBar.querySelector('.fcnt').textContent=n+'行を枠に'; },60); else if(findHits.length) gotoFind(1);
+  }
+  /* 一致した文字に色を付ける（すべて） */
+  function colorFind(){
+    if(!findBar) return; var col=findBar.querySelector('#findColor').value, q=findText(); if(!q) return;
+    if(!findHits.length) collectFind();
+    var curIn=!findAllScope()||findUnits().some(unitIsCurrent), n=0;
+    if(curIn){ for(var i=findHits.length-1;i>=0;i--){ var r=findHits[i], sc=r.startContainer; var be0=sc.parentNode&&sc.parentNode.closest&&sc.parentNode.closest('.be'); var sp=document.createElement('span'); sp.style.color=col; try{ r.surroundContents(sp); n++; }catch(_){ } syncBeOf(be0||sc); } }
+    if(findAllScope()) findUnits().forEach(function(un){ if(unitIsCurrent(un)) return; var bl=unitBlocks(un); if(!bl) return; (function walk(a){ (a||[]).forEach(function(b){ var r2=replaceInHtml(b.html,q,'',function(m){ var sp=document.createElement('span'); sp.style.color=col; sp.textContent=m; return sp; }); if(r2.n){ b.html=r2.html; n+=r2.n; } if(b.children) walk(b.children); }); })(bl); });
+    persist(); findIdx=-1; collectFind(); findBar.querySelector('.fcnt').textContent=n+'件に色';
+  }
   function replaceFind(all){
     var rep=findBar.querySelector('#findR').value;
-    if(!findHits.length){ collectFind(); if(!findHits.length) return; }
+    if(!findHits.length){ collectFind(); if(!findHits.length&&!findAllScope()) return; }
+    var tSel=findBar.querySelector('#findType').value; if(tSel&&isCtn(tSel)){ boxFind(all,tSel,rep); return; }
+    if(!findHits.length) return;
     if(all){
       var curIn=!findAllScope()||findUnits().some(unitIsCurrent);
       if(!curIn){ findHits=[]; }
@@ -3861,7 +3901,9 @@ try{ if('scrollRestoration' in history) history.scrollRestoration='manual'; }cat
     findBar.innerHTML='<div class="fr"><input id="findQ" placeholder="検索する文字"><span class="fcnt"></span><button class="fx" id="findX" title="閉じる">✕</button></div>'
       +'<div class="fr"><textarea id="findR" rows="1" placeholder="置換後の文字（Shift+Enterで改行）"></textarea><button id="findNL" title="カーソル位置に改行を入れる">↵ 改行</button></div>'
       +'<div class="fr fscope">'+[['page','ページ内'],['body','本文内'],['data','データ内'],['all','シナリオ全体']].map(function(x){ return '<button class="fsb'+(findScope===x[0]?' on':'')+'" data-fs="'+x[0]+'">'+x[1]+'</button>'; }).join('')+'</div>'
-      +'<div class="fr"><select id="findType" title="置換した行を、右メニューの種類に変える">'+findTypeOptions()+'</select></div>'
+      +'<div class="fr"><label class="ffz" title="＊は任意の文字、｜で区切ると「または」。例：＜秘匿＊月＞｜＊HO月："><input type="checkbox" id="findFz"> あいまい検索（＊＝任意の文字、｜＝または）</label></div>'
+      +'<div class="fr"><select id="findType" title="置換した行を、右メニューの種類に変える。枠・トグルを選ぶと、置換後の文字（空欄なら一致した文字）を見出しに、行の残りを枠の中に入れる">'+findTypeOptions()+'</select></div>'
+      +'<div class="fr"><input type="color" id="findColor" value="#e5352b" title="文字色"><button id="findColorAll" title="一致した文字すべてに、左の色を付ける">一致した文字に色を付ける</button></div>'
       +'<div class="fr" style="margin:0;justify-content:flex-end"><button id="findPrev" title="前へ（Shift+Enter）">▲ 前</button><button id="findNext" title="次へ（Enter）">▼ 次</button><button id="findRep">置換</button><button id="findAll">すべて置換</button></div>';
     document.body.appendChild(findBar);
     var rc=btn.getBoundingClientRect(); findBar.style.top=(rc.bottom+6)+'px'; findBar.style.left=Math.max(8,Math.min(rc.left-120, document.documentElement.clientWidth-310))+'px';
@@ -3870,8 +3912,9 @@ try{ if('scrollRestoration' in history) history.scrollRestoration='manual'; }cat
     q.focus(); q.select(); findIdx=-1; collectFind();
     q.addEventListener('input',function(){ findIdx=-1; collectFind(); if(findHits.length) gotoFind(1); });
     findBar.querySelector('#findR').addEventListener('input',growFindR);
+    findBar.querySelector('#findFz').addEventListener('change',function(){ findIdx=-1; collectFind(); if(findHits.length) gotoFind(1); });
     findBar.addEventListener('keydown',function(e){ if(e.key==='Escape'){ e.preventDefault(); closeFindBar(); return; } if(e.key==='Enter'&&!e.isComposing){ if(e.target.id==='findR'&&e.shiftKey){ setTimeout(function(){ growFindR(); },0); return; } e.preventDefault(); if(e.target.id==='findR') replaceFind(false); else gotoFind(e.shiftKey?-1:1); } });
-    findBar.addEventListener('click',function(e){ var id=e.target.id; if(id==='findX') closeFindBar(); else if(id==='findNext') gotoFind(1); else if(id==='findPrev') gotoFind(-1); else if(e.target.classList&&e.target.classList.contains('fsb')){ findScope=e.target.getAttribute('data-fs'); [].forEach.call(findBar.querySelectorAll('.fsb'),function(x){ x.classList.toggle('on',x===e.target); }); findIdx=-1; collectFind(); } else if(id==='findNL'){ var fr=findBar.querySelector('#findR'); var a0=fr.selectionStart||0, b0=fr.selectionEnd||0; fr.value=fr.value.slice(0,a0)+'\n'+fr.value.slice(b0); fr.focus(); fr.selectionStart=fr.selectionEnd=a0+1; growFindR(); } else if(id==='findRep') replaceFind(false); else if(id==='findAll') replaceFind(true); });
+    findBar.addEventListener('click',function(e){ var id=e.target.id; if(id==='findX') closeFindBar(); else if(id==='findNext') gotoFind(1); else if(id==='findPrev') gotoFind(-1); else if(e.target.classList&&e.target.classList.contains('fsb')){ findScope=e.target.getAttribute('data-fs'); [].forEach.call(findBar.querySelectorAll('.fsb'),function(x){ x.classList.toggle('on',x===e.target); }); findIdx=-1; collectFind(); } else if(id==='findColorAll'){ colorFind(); } else if(id==='findNL'){ var fr=findBar.querySelector('#findR'); var a0=fr.selectionStart||0, b0=fr.selectionEnd||0; fr.value=fr.value.slice(0,a0)+'\n'+fr.value.slice(b0); fr.focus(); fr.selectionStart=fr.selectionEnd=a0+1; growFindR(); } else if(id==='findRep') replaceFind(false); else if(id==='findAll') replaceFind(true); });
   }
   doc.addEventListener('input',function(){ if(!findBar) return; clearTimeout(findTimer); findTimer=setTimeout(function(){ collectFind(); },250); });
   function indentBlocks(dir){ var ids=selectedBlockIds(); if(!ids.length) return; ids.forEach(function(id){ var ci=ctx(id); if(!ci) return; ci.b.indent=Math.max(0,Math.min(8,(ci.b.indent||0)+dir)); var w=doc.querySelector('.block[data-id="'+id+'"]'); if(w) w.style.marginLeft=(ci.b.indent?ci.b.indent*24:0)+'px'; }); persist(); }
