@@ -3785,7 +3785,7 @@ try{ if('scrollRestoration' in history) history.scrollRestoration='manual'; }cat
   /* 検索の一致：あいまい（＊＝任意の文字、｜＝または）にも対応 */
   function findRe(q){ q=(q==null)?findText():q; if(!q) return null; var fz=!!(findBar&&findBar.querySelector('#findFz')&&findBar.querySelector('#findFz').checked); var e1=function(x){ return x.replace(/[.*+?^${}()|[\]\\]/g,'\\$&'); }; var src;
     if(fz){ src=q.split(/[｜|]/).map(function(x){ return x.trim(); }).filter(Boolean).map(function(x){ var ps=x.split(/[＊*]/); return ps.map(function(pp,i){ return e1(pp)+(i<ps.length-1?((i===ps.length-2&&ps[ps.length-1]==='')?'([^\\n]*)':'([^\\n]*?)'):''); }).join(''); }).join('|'); } else src=e1(q);
-    if(!src) return null; try{ return new RegExp(src,'gi'); }catch(_){ return null; } }
+    if(!src) return null; try{ return new RegExp(src,'gid'); }catch(_){ try{ return new RegExp(src,'gi'); }catch(__){ return null; } } }
   /* 文字の装飾（色・太字など）で分かれていても1行の文字としてつないで探す。改行（br）は\nとして扱う */
   function textMap(root,accept){ var str='', segs=[], tw=document.createTreeWalker(root,NodeFilter.SHOW_TEXT|NodeFilter.SHOW_ELEMENT,null), n;
     while((n=tw.nextNode())){ if(n.nodeType===1){ if(n.nodeName==='BR') str+='\n'; continue; } if(accept&&!accept(n)) continue; segs.push({node:n,start:str.length,end:str.length+n.data.length}); str+=n.data; }
@@ -3793,10 +3793,26 @@ try{ if('scrollRestoration' in history) history.scrollRestoration='manual'; }cat
   function mapPos(segs,pos,isEnd){ for(var i=0;i<segs.length;i++){ var sg=segs[i]; if(isEnd?(pos>sg.start&&pos<=sg.end):(pos>=sg.start&&pos<sg.end)) return {node:sg.node,off:pos-sg.start}; } return null; }
   function mapRange(segs,a,b){ var s0=mapPos(segs,a,false), e0=mapPos(segs,b,true); if(!s0||!e0) return null; var r=document.createRange(); r.setStart(s0.node,s0.off); r.setEnd(e0.node,e0.off); return r; }
   function dropEmptyInline(root){ if(!root||!root.querySelectorAll) return; [].slice.call(root.querySelectorAll('span,b,i,u,s,strong,em,font,mark')).reverse().forEach(function(x){ if(!x.textContent&&!x.querySelector('img,br')&&x.parentNode) x.parentNode.removeChild(x); }); }
-  function htmlMatches(root,re){ var tm=textMap(root), out=[]; eachMatch(tm.str,re,function(k,len,m,g){ var r=mapRange(tm.segs,k,k+len); if(r) out.push({g:g,r:r,m:m}); }); return out; }
+  /* 文字の装飾を残したまま [a,b) の文字を text にする（先頭の文字の装飾に入れる） */
+  function replaceZone(segs,a,b,text){
+    /* 前後で同じ文字は残し、変わる部分だけを書き換える（装飾がなるべく残るように） */
+    if(a<b&&text&&!/\n/.test(text)){ var r0=mapRange(segs,a,b), old=r0?r0.toString():''; if(old.length===b-a){ var pf=0; while(pf<old.length&&pf<text.length&&old[pf]===text[pf]) pf++; var sf=0; while(sf<old.length-pf&&sf<text.length-pf&&old[old.length-1-sf]===text[text.length-1-sf]) sf++; a+=pf; b-=sf; text=text.slice(pf,text.length-sf); if(a>=b&&!text) return; } }
+    if(/\n/.test(text)){ var rr=a<b?mapRange(segs,a,b):null; if(!rr){ var pp=mapPos(segs,a,false)||mapPos(segs,a,true); if(!pp) return; rr=document.createRange(); rr.setStart(pp.node,pp.off); rr.collapse(true); } rr.deleteContents(); rr.insertNode(repFrag(text)); return; }
+    if(a<b){ var s0=mapPos(segs,a,false), e0=mapPos(segs,b,true); if(!s0||!e0) return;
+      if(s0.node===e0.node){ s0.node.data=s0.node.data.slice(0,s0.off)+text+s0.node.data.slice(e0.off); return; }
+      var r=document.createRange(); r.setStart(s0.node,s0.off); r.setEnd(e0.node,e0.off); r.deleteContents(); s0.node.data=s0.node.data.slice(0,s0.off)+text+s0.node.data.slice(s0.off); return; }
+    if(!text) return; var p0=mapPos(segs,a,true)||mapPos(segs,a,false); if(p0) p0.node.insertData(p0.off,text); }
+  /* 一致した部分を置き換える：あいまい検索で置換後の文字に＊があれば、＊に当たった部分（装飾ごと）を残し、それ以外の文字だけを書き換える */
+  function applyRep(segs,a,b,gi,rep){
+    rep=String(rep||''); var fz=!!(findBar&&findBar.querySelector('#findFz')&&findBar.querySelector('#findFz').checked);
+    var toks=(fz&&/[＊*]/.test(rep))?rep.split(/[＊*]/):[rep], k=toks.length-1, c=Math.min(k,(gi||[]).length);
+    var T=toks.slice(0,c); T.push(toks.slice(c).join(''));
+    var Z=[], st=a; for(var i=0;i<c;i++){ Z.push([st,gi[i][0]]); st=gi[i][1]; } Z.push([st,b]);
+    for(var j=Z.length-1;j>=0;j--) replaceZone(segs,Z[j][0],Z[j][1],T[j]); }
+  function htmlMatches(root,re){ var tm=textMap(root), out=[]; eachMatch(tm.str,re,function(k,len,m,g,gi){ var r=mapRange(tm.segs,k,k+len); if(r) out.push({g:g,gi:gi,a:k,b:k+len,segs:tm.segs,r:r,m:m}); }); return out; }
   /* あいまい検索のとき、置換後の文字の＊に、検索の＊に当たった文字を順に入れる */
   function expandRep(rep,g){ if(!rep||!g||!(findBar&&findBar.querySelector('#findFz')&&findBar.querySelector('#findFz').checked)) return rep; var i=0; return String(rep).replace(/[＊*]/g,function(){ var x=g[i++]; return x==null?'':x; }); }
-  function eachMatch(str,re,cb){ if(!re) return; re.lastIndex=0; var m; while((m=re.exec(str))){ if(!m[0].length){ re.lastIndex++; continue; } cb(m.index,m[0].length,m[0],m.slice(1).filter(function(g){ return g!==undefined; })); } }
+  function eachMatch(str,re,cb){ if(!re) return; re.lastIndex=0; var m; while((m=re.exec(str))){ if(!m[0].length){ re.lastIndex++; continue; } var gi=[]; if(m.indices) for(var q=1;q<m.length;q++){ if(m[q]!==undefined) gi.push(m.indices[q]); } cb(m.index,m[0].length,m[0],m.slice(1).filter(function(g){ return g!==undefined; }),gi); } }
   function unitCount(un,q){ if(unitIsCurrent(un)) return findHits.length; var bl=unitBlocks(un); if(bl){ var n=0; (function walk(a){ (a||[]).forEach(function(b){ n+=countInHtml(b.html,q); if(b.children) walk(b.children); }); })(bl); return n; } var t=unitPlain(un); return t?countInHtml(esc(t),q):0; }
   function unitReplace(un,q,rep,t){ var bl=unitBlocks(un), n=0; if(bl){ (function walk(a){ (a||[]).forEach(function(b){ if(t&&isCtn(t)){ if(!isCtn(b.type)&&boxify(b,t,q,rep)) n++; else if(b.children) walk(b.children); return; } var r2=replaceInHtml(b.html,q,rep); if(r2.n){ b.html=r2.html; n+=r2.n; if(t&&!isCtn(b.type)) b.type=t; } if(b.children) walk(b.children); }); })(bl); return n; }
     var pt=unitPlain(un); if(!pt) return 0; var nn=state.npcs[un.i], out='', last=0; var rp=String(rep).replace(/\\n/g,'\n'); eachMatch(pt,findRe(q),function(k,len,m,g){ out+=pt.slice(last,k)+expandRep(rp,g); n++; last=k+len; }); if(!n) return 0; out+=pt.slice(last); if(un.field==='chat'){ nn.chat=out; } else nn[un.field]=out; return n; }
@@ -3811,7 +3827,7 @@ try{ if('scrollRestoration' in history) history.scrollRestoration='manual'; }cat
   function countInHtml(html,q){ if(!html||!q) return 0; var d=document.createElement('div'); d.innerHTML=html; var re=findRe(q), n=0; eachMatch(textMap(d).str,re,function(){ n++; }); return n; }
   /* 一致した文字を置き換える（mk を渡すと、一致した文字を包む要素を作る：色付けなど） */
   function replaceInHtml(html,q,rep,mk){ var d=document.createElement('div'); d.innerHTML=html||''; var ms=htmlMatches(d,findRe(q)), n=ms.length;
-    for(var i=ms.length-1;i>=0;i--){ var r=ms[i].r; if(mk){ var w=mk(ms[i].m); w.textContent=''; w.appendChild(r.extractContents()); r.insertNode(w); } else { r.deleteContents(); var rx=expandRep(rep,ms[i].g); if(rx) r.insertNode(repFrag(rx)); } }
+    for(var i=ms.length-1;i>=0;i--){ var r=ms[i].r; if(mk){ var w=mk(ms[i].m); w.textContent=''; w.appendChild(r.extractContents()); r.insertNode(w); } else { applyRep(ms[i].segs,ms[i].a,ms[i].b,ms[i].gi,rep); } }
     if(n) dropEmptyInline(d);
     return {html:n?sanitize(d.innerHTML):html, n:n}; }
   /* 行を枠に変える：置換後の文字（空なら一致した文字）を枠の見出しに、残りの文字を枠の中に入れる */
@@ -3828,7 +3844,7 @@ try{ if('scrollRestoration' in history) history.scrollRestoration='manual'; }cat
     findHits=[]; var q=findText(); if(q && findAllScope() && !findUnits().some(unitIsCurrent)) q=''; /* 表示中の場所が範囲外なら、ここでは探さない */
     if(q){ var reF=findRe(q);
       var tw=document.createTreeWalker(doc,NodeFilter.SHOW_TEXT,{acceptNode:function(n){ var p=n.parentNode; if(!p||!p.closest) return NodeFilter.FILTER_REJECT; var be=p.closest('.be'); if(!be||!doc.contains(be)) return NodeFilter.FILTER_REJECT; if(p.closest('[contenteditable="false"]')&&!p.closest('[contenteditable="false"]').contains(be)) return NodeFilter.FILTER_REJECT; return NodeFilter.FILTER_ACCEPT; }});
-      var n, grp=[], gbe=null; var flush=function(){ if(!grp.length) return; var str='', segs=[]; grp.forEach(function(x){ if(x.br){ str+='\n'; return; } segs.push({node:x,start:str.length,end:str.length+x.data.length}); str+=x.data; }); eachMatch(str,reF,function(k,len,m,g){ var r=mapRange(segs,k,k+len); if(r){ r._g=g; findHits.push(r); } }); grp=[]; };
+      var n, grp=[], gbe=null; var flush=function(){ if(!grp.length) return; var str='', segs=[]; grp.forEach(function(x){ if(x.br){ str+='\n'; return; } segs.push({node:x,start:str.length,end:str.length+x.data.length}); str+=x.data; }); eachMatch(str,reF,function(k,len,m,g,gi){ var r=mapRange(segs,k,k+len); if(r){ r._g=g; r._z={segs:segs,a:k,b:k+len,gi:gi}; findHits.push(r); } }); grp=[]; };
       while((n=tw.nextNode())){ var nb=n.parentNode.closest('.be'); if(nb!==gbe){ flush(); gbe=nb; } var pv=n.previousSibling; if(grp.length&&pv&&pv.nodeName==='BR') grp.push({br:1}); grp.push(n); }
       flush();
     }
@@ -3899,13 +3915,13 @@ try{ if('scrollRestoration' in history) history.scrollRestoration='manual'; }cat
       var curIn=!findAllScope()||findUnits().some(unitIsCurrent);
       if(!curIn){ findHits=[]; }
       var n=findHits.length, rids=[]; findHits.forEach(function(h){ var id=hitBlockId(h); if(id&&rids.indexOf(id)<0) rids.push(id); });
-      for(var i=findHits.length-1;i>=0;i--){ var r=findHits[i], sc=r.startContainer; var be0=sc.parentNode&&sc.parentNode.closest&&sc.parentNode.closest('.be'); var g0=r._g; r.deleteContents(); var rx0=expandRep(rep,g0); if(rx0) r.insertNode(repFrag(rx0)); dropEmptyInline(be0); syncBeOf(be0||sc); }
+      for(var i=findHits.length-1;i>=0;i--){ var r=findHits[i], sc=r.startContainer; var be0=sc.parentNode&&sc.parentNode.closest&&sc.parentNode.closest('.be'); if(r._z) applyRep(r._z.segs,r._z.a,r._z.b,r._z.gi,rep); else { r.deleteContents(); if(rep) r.insertNode(repFrag(rep)); } dropEmptyInline(be0); syncBeOf(be0||sc); }
       if(findAllScope()){ var q=findText(), t=findBar.querySelector('#findType').value; findUnits().forEach(function(un){ if(unitIsCurrent(un)) return; n+=unitReplace(un,q,rep,t); }); }
       findIdx=-1; findRetype(rids); persist(); collectFind(); findBar.querySelector('.fcnt').textContent=n+'件置換';
       return;
     }
     if(findIdx<0){ gotoFind(1); return; }
-    var r1=findHits[findIdx], rid1=hitBlockId(r1), sc1=r1.startContainer; var be1=sc1.parentNode&&sc1.parentNode.closest&&sc1.parentNode.closest('.be'); var g1=r1._g; r1.deleteContents(); var rx1=expandRep(rep,g1); if(rx1) r1.insertNode(repFrag(rx1)); dropEmptyInline(be1); syncBeOf(be1||sc1); if(rid1) findRetype([rid1]); persist();
+    var r1=findHits[findIdx], rid1=hitBlockId(r1), sc1=r1.startContainer; var be1=sc1.parentNode&&sc1.parentNode.closest&&sc1.parentNode.closest('.be'); if(r1._z) applyRep(r1._z.segs,r1._z.a,r1._z.b,r1._z.gi,rep); else { r1.deleteContents(); if(rep) r1.insertNode(repFrag(rep)); } dropEmptyInline(be1); syncBeOf(be1||sc1); if(rid1) findRetype([rid1]); persist();
     var keep=findIdx; collectFind(); if(findHits.length){ findIdx=Math.min(keep,findHits.length-1)-1; gotoFind(1); }
   }
   function growFindR(){ var fr=findBar&&findBar.querySelector('#findR'); if(!fr) return; fr.style.height='auto'; fr.style.height=Math.min(120,fr.scrollHeight+2)+'px'; }
@@ -5928,7 +5944,7 @@ try{ if('scrollRestoration' in history) history.scrollRestoration='manual'; }cat
     String(text||'').replace(/\r\n?/g,'\n').split('\n').forEach(function(ln){
       ln=ln.replace(/\s+$/,'');
       if(!ln.trim()){ blank++; if(blank===1&&out.length) out.push(newBlock('p','')); return; }
-      blank=0; out.push(newBlock('p',esc(ln)));
+      blank=0; var mh=/^(#{1,5})\s+(.+)$/.exec(ln); out.push(mh?newBlock('h'+mh[1].length,esc(mh[2].trim())):newBlock('p',esc(ln)));
     });
     while(out.length&&!plainText(out[out.length-1].html)) out.pop();
     return out;
@@ -5980,21 +5996,35 @@ try{ if('scrollRestoration' in history) history.scrollRestoration='manual'; }cat
   function loadPdfjs(){ if(!pdfjsP) pdfjsP=injectScript(PDFJS_BASE+'pdf.min.js').then(function(){ window.pdfjsLib.GlobalWorkerOptions.workerSrc=PDFJS_BASE+'pdf.worker.min.js'; return window.pdfjsLib; }); return pdfjsP; }
   function loadTesseract(){ if(!tessP) tessP=injectScript('https://cdn.jsdelivr.net/npm/tesseract.js@5.1.1/dist/tesseract.min.js').then(function(){ return window.Tesseract; }); return tessP; }
   /* PDFのテキスト（文字データ）を行ごとに取り出す */
-  function pdfPageText(page){
+  /* 行ごとに文字と文字の大きさを取り出す（大きさで見出しを見分ける） */
+  function pdfPageRows(page){
     return page.getTextContent().then(function(tc){
       var rows=[];
-      tc.items.forEach(function(it){ if(!it.str&&!it.hasEOL) return; var y=Math.round(it.transform[5]), x=it.transform[4]; var row=rows.filter(function(r){ return Math.abs(r.y-y)<=Math.max(2,(it.height||10)*0.4); })[0]; if(!row){ row={y:y,items:[]}; rows.push(row); } row.items.push({x:x,s:it.str||''}); });
+      tc.items.forEach(function(it){ if(!it.str&&!it.hasEOL) return; var y=Math.round(it.transform[5]), x=it.transform[4], sz=Math.abs(it.transform[3])||it.height||0; var row=rows.filter(function(r){ return Math.abs(r.y-y)<=Math.max(2,(it.height||10)*0.4); })[0]; if(!row){ row={y:y,items:[]}; rows.push(row); } row.items.push({x:x,s:it.str||'',sz:(it.str||'').trim()?sz:0}); });
       rows.sort(function(a,b){ return b.y-a.y; });
-      return rows.map(function(r){ r.items.sort(function(a,b){ return a.x-b.x; }); return r.items.map(function(i){ return i.s; }).join(''); }).join('\n');
+      return rows.map(function(r){ r.items.sort(function(a,b){ return a.x-b.x; }); return { t:r.items.map(function(i){ return i.s; }).join(''), sz:Math.max.apply(null,r.items.map(function(i){ return i.sz; }).concat([0])) }; });
     });
   }
+  function pdfPageText(page){ return pdfPageRows(page).then(function(rows){ page.__rows=rows; return rows.map(function(r){ return r.t; }).join('\n'); }); }
+  /* 本文より大きい文字の短い行を見出しにする（大きい順に 見出し1・2・3…） */
+  function pdfRowsToBlocks(pages){
+    var cnt={}; pages.forEach(function(rows){ rows.forEach(function(r){ var t=r.t.trim(); if(!t||!r.sz) return; var k=Math.round(r.sz*2)/2; cnt[k]=(cnt[k]||0)+t.length; }); });
+    var body=0, best=-1; Object.keys(cnt).forEach(function(k){ if(cnt[k]>best){ best=cnt[k]; body=+k; } });
+    var isH=function(r){ var t=r.t.trim(); return body&&r.sz>=body*1.18&&t.length<=60; };
+    var hs=[]; pages.forEach(function(rows){ rows.forEach(function(r){ if(isH(r)){ var k=Math.round(r.sz); if(hs.indexOf(k)<0) hs.push(k); } }); }); hs.sort(function(a,b){ return b-a; });
+    var out=[];
+    pages.forEach(function(rows,pi){ if(pi&&out.length&&plainText(out[out.length-1].html)) out.push(newBlock('p',''));
+      rows.forEach(function(r){ var t=r.t.replace(/\s+$/,''); if(!t.trim()){ if(out.length&&plainText(out[out.length-1].html)) out.push(newBlock('p','')); return; }
+        if(isH(r)){ var lv=Math.min(4,hs.indexOf(Math.round(r.sz))+1); out.push(newBlock('h'+lv,esc(t.trim()))); } else out.push(newBlock('p',esc(t))); }); });
+    while(out.length&&!plainText(out[out.length-1].html)) out.pop();
+    return out; }
   function pdfToText(buf,ov){
     return loadPdfjs().then(function(lib){
       return lib.getDocument({ data:new Uint8Array(buf), cMapUrl:PDFJS_BASE+'cmaps/', cMapPacked:true, standardFontDataUrl:PDFJS_BASE+'standard_fonts/' }).promise;
     }).then(function(pdf){
-      var texts=[], chain=Promise.resolve();
-      for(var i=1;i<=pdf.numPages;i++){ (function(n){ chain=chain.then(function(){ ov.set('PDFを読み込み中… '+n+' / '+pdf.numPages+' ページ'); return pdf.getPage(n); }).then(pdfPageText).then(function(t){ texts.push(t); }); })(i); }
-      return chain.then(function(){ return { pdf:pdf, texts:texts }; });
+      var texts=[], rows=[], chain=Promise.resolve();
+      for(var i=1;i<=pdf.numPages;i++){ (function(n){ var pg=null; chain=chain.then(function(){ ov.set('PDFを読み込み中… '+n+' / '+pdf.numPages+' ページ'); return pdf.getPage(n); }).then(function(p){ pg=p; return pdfPageText(p); }).then(function(t){ texts.push(t); rows.push(pg.__rows||[]); }); })(i); }
+      return chain.then(function(){ return { pdf:pdf, texts:texts, rows:rows }; });
     });
   }
   function pdfOcr(pdf,ov){
@@ -6075,7 +6105,7 @@ try{ if('scrollRestoration' in history) history.scrollRestoration='manual'; }cat
       if(ext==='pdf'){
         return pdfToText(buf,ov).then(function(r){
           var all=r.texts.join('\n\n');
-          if(all.replace(/\s/g,'').length>=Math.max(10,r.texts.length*5)){ ov.close(); addImportedPage(base,linesToBlocks(all)); return; }
+          if(all.replace(/\s/g,'').length>=Math.max(10,r.texts.length*5)){ ov.close(); addImportedPage(base,pdfRowsToBlocks(r.rows)); return; }
           ov.close();
           if(!confirm('このPDFには文字データがほとんどありません（画像のPDFの可能性があります）。\n画像から文字を読み取りますか？（時間がかかり、誤字が出ることがあります）')) return;
           var ov2=importOverlay('準備中…');
