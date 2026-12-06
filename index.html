@@ -5975,7 +5975,7 @@ try{ if('scrollRestoration' in history) history.scrollRestoration='manual'; }cat
       var headStyles={};
       if(r[1]){ var sx=new DOMParser().parseFromString(r[1],'application/xml'); [].forEach.call(sx.getElementsByTagNameNS(W,'style'),function(st){ var id=st.getAttributeNS(W,'styleId')||st.getAttribute('w:styleId'); var nm=st.getElementsByTagNameNS(W,'name')[0]; var nv=nm?(nm.getAttributeNS(W,'val')||nm.getAttribute('w:val')||''):''; var m=/heading\s*([1-6])/i.exec(nv)||/見出し\s*([1-6])/.exec(nv); if(id&&m) headStyles[id]=+m[1]; }); }
       var out=[];
-      function runHTML(p){ var h=''; [].forEach.call(p.getElementsByTagNameNS(W,'r'),function(rn){ var t=''; [].forEach.call(rn.childNodes,function(c){ if(c.localName==='t') t+=c.textContent; else if(c.localName==='tab') t+='\t'; else if(c.localName==='br') t+='\n'; }); if(!t) return; var rp=rn.getElementsByTagNameNS(W,'rPr')[0]; var bold=rp&&rp.getElementsByTagNameNS(W,'b').length; var tx=esc(t).replace(/\n/g,'<br>'); h+=bold?('<b>'+tx+'</b>'):tx; }); return h; }
+      function runHTML(p){ var h=''; [].forEach.call(p.getElementsByTagNameNS(W,'r'),function(rn){ var t=''; [].forEach.call(rn.childNodes,function(c){ if(c.localName==='t') t+=c.textContent; else if(c.localName==='tab') t+='\t'; else if(c.localName==='br') t+='\n'; }); if(!t) return; var rp=rn.getElementsByTagNameNS(W,'rPr')[0]; var bold=rp&&rp.getElementsByTagNameNS(W,'b').length; var tx=esc(t).replace(/\n/g,'<br>'); var ce=rp&&rp.getElementsByTagNameNS(W,'color')[0], cv=ce?(ce.getAttributeNS(W,'val')||ce.getAttribute('w:val')||''):''; if(/^[0-9a-f]{6}$/i.test(cv)&&!/^000000$/i.test(cv)) tx='<span style="color:#'+cv+'">'+tx+'</span>'; h+=bold?('<b>'+tx+'</b>'):tx; }); return h; }
       var body=xml.getElementsByTagNameNS(W,'body')[0]; if(!body) return out;
       [].forEach.call(body.childNodes,function(n){
         if(n.localName==='p'){
@@ -5996,26 +5996,59 @@ try{ if('scrollRestoration' in history) history.scrollRestoration='manual'; }cat
   function loadPdfjs(){ if(!pdfjsP) pdfjsP=injectScript(PDFJS_BASE+'pdf.min.js').then(function(){ window.pdfjsLib.GlobalWorkerOptions.workerSrc=PDFJS_BASE+'pdf.worker.min.js'; return window.pdfjsLib; }); return pdfjsP; }
   function loadTesseract(){ if(!tessP) tessP=injectScript('https://cdn.jsdelivr.net/npm/tesseract.js@5.1.1/dist/tesseract.min.js').then(function(){ return window.Tesseract; }); return tessP; }
   /* PDFのテキスト（文字データ）を行ごとに取り出す */
-  /* 行ごとに文字と文字の大きさを取り出す（大きさで見出しを見分ける） */
+  /* 行ごとに文字・大きさ・色・太字を取り出す。色はページを描いてその位置の色を読む（PDFの文字データには色が無いため） */
   function pdfPageRows(page){
-    return page.getTextContent().then(function(tc){
+    var vp=page.getViewport({scale:1.5}), cv=null, cx=null, lib=window.pdfjsLib;
+    var draw=page.render?(function(){ try{ cv=document.createElement('canvas'); cv.width=Math.ceil(vp.width); cv.height=Math.ceil(vp.height); cx=cv.getContext('2d',{willReadFrequently:true}); cx.fillStyle='#fff'; cx.fillRect(0,0,cv.width,cv.height); return page.render({canvasContext:cx,viewport:vp}).promise.catch(function(){ cx=null; }); }catch(_){ cx=null; return Promise.resolve(); } })():Promise.resolve();
+    return draw.then(function(){ return page.getTextContent(); }).then(function(tc){
+      var fontBold={}; var isBold=function(fn){ if(fn in fontBold) return fontBold[fn]; var b=false; try{ var f=page.commonObjs.get(fn); b=!!(f&&(f.bold||f.black||/bold|heavy|black|semibold|demi|w[6-9]\b/i.test(f.name||''))); }catch(_){ } fontBold[fn]=b; return b; };
+      /* 1文字ごとの区切りで色と文字の濃さ（太字の目安）を読む */
+      var inkOf=function(it){ var n=Math.max(1,(it.str||'').length), res={cols:[],ink:0,area:0}; if(!cx||!lib||!lib.Util) return res; try{ var m=lib.Util.transform(vp.transform,it.transform), h=Math.max(4,Math.hypot(m[2],m[3])), W=Math.max(2,(it.width||0)*vp.scale), x0=m[4], y=Math.max(0,Math.floor(m[5]-h)), hh=Math.min(Math.ceil(h),cv.height-y), cw=W/n;
+          for(var c=0;c<n;c++){ var x=Math.max(0,Math.floor(x0+c*cw)), w=Math.min(Math.max(1,Math.ceil(cw)),cv.width-x); if(w<1||hh<1){ res.cols.push(''); continue; }
+            var d=cx.getImageData(x,y,w,hh).data, ink=0, col=0, cb={}, bn=0, best=null;
+            for(var i=0;i<d.length;i+=4){ var r=d[i],g=d[i+1],b=d[i+2], lum=0.299*r+0.587*g+0.114*b; if(lum>225) continue; ink+=(255-lum)/255; if(Math.max(r,g,b)-Math.min(r,g,b)>50){ col++; var k=(r>>5)+'.'+(g>>5)+'.'+(b>>5), o=cb[k]||(cb[k]={n:0,r:0,g:0,b:0}); o.n++; o.r+=r; o.g+=g; o.b+=b; if(o.n>bn){ bn=o.n; best=o; } } }
+            res.ink+=ink; res.area+=w*hh;
+            var inkPx=0; for(var i2=0;i2<d.length;i2+=4){ if(0.299*d[i2]+0.587*d[i2+1]+0.114*d[i2+2]<=225) inkPx++; }
+            res.cols.push((best&&col>=Math.max(3,inkPx*0.3))?('#'+[best.r,best.g,best.b].map(function(v){ return ('0'+Math.round(v/best.n).toString(16)).slice(-2); }).join('')):''); }
+        }catch(_){ } return res; };
       var rows=[];
-      tc.items.forEach(function(it){ if(!it.str&&!it.hasEOL) return; var y=Math.round(it.transform[5]), x=it.transform[4], sz=Math.abs(it.transform[3])||it.height||0; var row=rows.filter(function(r){ return Math.abs(r.y-y)<=Math.max(2,(it.height||10)*0.4); })[0]; if(!row){ row={y:y,items:[]}; rows.push(row); } row.items.push({x:x,s:it.str||'',sz:(it.str||'').trim()?sz:0}); });
+      tc.items.forEach(function(it){ if(!it.str&&!it.hasEOL) return; var y=Math.round(it.transform[5]), x=it.transform[4], sz=Math.abs(it.transform[3])||it.height||0, tx=it.str||'', has=!!tx.trim(); var row=rows.filter(function(r){ return Math.abs(r.y-y)<=Math.max(2,(it.height||10)*0.4); })[0]; if(!row){ row={y:y,items:[]}; rows.push(row); } var ik=has?inkOf(it):{cols:[],ink:0,area:0}; row.items.push({x:x,s:tx,sz:has?sz:0,cs:ik.cols,ink:ik.ink,area:ik.area,b:has?isBold(it.fontName):false}); });
       rows.sort(function(a,b){ return b.y-a.y; });
-      return rows.map(function(r){ r.items.sort(function(a,b){ return a.x-b.x; }); return { t:r.items.map(function(i){ return i.s; }).join(''), sz:Math.max.apply(null,r.items.map(function(i){ return i.sz; }).concat([0])) }; });
+      var out=rows.map(function(r){ r.items.sort(function(a,b){ return a.x-b.x; });
+        /* 似た色の続きは1つにまとめ、いちばん濃い色にする（文字の縁のにじみで色が少しずつ違うため） */
+        var rgb=function(h){ return h?[parseInt(h.substr(1,2),16),parseInt(h.substr(3,2),16),parseInt(h.substr(5,2),16)]:null; }, near=function(a,b){ if(!a||!b) return a===b; var hue=function(h){ var c=rgb(h), r=c[0]/255,g=c[1]/255,b2=c[2]/255, mx=Math.max(r,g,b2), mn=Math.min(r,g,b2), d=mx-mn, x=0; if(!d) return 0; if(mx===r) x=((g-b2)/d)%6; else if(mx===g) x=(b2-r)/d+2; else x=(r-g)/d+4; x*=60; return x<0?x+360:x; }; var dh=Math.abs(hue(a)-hue(b)); return Math.min(dh,360-dh)<25; }, deeper=function(a,b){ var A=rgb(a),B=rgb(b); return (A[0]+A[1]+A[2])<=(B[0]+B[1]+B[2])?a:b; };
+        var runs=[]; r.items.forEach(function(i){ for(var c=0;c<i.s.length;c++){ var ch=i.s[c], cc=(i.cs&&i.cs[c])||''; var last=runs[runs.length-1]; if(!ch.trim()&&last){ last.t+=ch; continue; } if(last&&near(last.c,cc)){ last.t+=ch; if(cc) last.c=deeper(last.c,cc); } else runs.push({t:ch,c:cc}); } });
+        var html=runs.map(function(rn){ return rn.c?('<span style="color:'+rn.c+'">'+esc(rn.t)+'</span>'):esc(rn.t); }).join('');
+        var bc=0, tc0=0, ink=0, area=0; r.items.forEach(function(i){ var n=i.s.trim().length; tc0+=n; if(i.b) bc+=n; ink+=i.ink||0; area+=i.area||0; });
+        return { t:r.items.map(function(i){ return i.s; }).join(''), html:html, sz:Math.max.apply(null,r.items.map(function(i){ return i.sz; }).concat([0])), bold:tc0>0&&bc/tc0>0.6, dens:area?ink/area:0, y:r.y }; });
+      /* 行の間が広いところに空行を入れる（段落の区切り） */
+      for(var k2=1;k2<out.length;k2++){ var gp2=out[k2-1].y-out[k2].y, sz2=Math.max(out[k2-1].sz||0,out[k2].sz||0); if(sz2&&gp2>sz2*2.1) out[k2].gap=true; }
+      return out;
     });
   }
   function pdfPageText(page){ return pdfPageRows(page).then(function(rows){ page.__rows=rows; return rows.map(function(r){ return r.t; }).join('\n'); }); }
-  /* 本文より大きい文字の短い行を見出しにする（大きい順に 見出し1・2・3…） */
+  /* 見出し：本文より大きい文字の短い行（大きい順に 見出し1・2…）、続いて本文と同じ大きさの太字の短い行。見出し3まで（多いときは4） */
   function pdfRowsToBlocks(pages){
     var cnt={}; pages.forEach(function(rows){ rows.forEach(function(r){ var t=r.t.trim(); if(!t||!r.sz) return; var k=Math.round(r.sz*2)/2; cnt[k]=(cnt[k]||0)+t.length; }); });
     var body=0, best=-1; Object.keys(cnt).forEach(function(k){ if(cnt[k]>best){ best=cnt[k]; body=+k; } });
-    var isH=function(r){ var t=r.t.trim(); return body&&r.sz>=body*1.18&&t.length<=60; };
-    var hs=[]; pages.forEach(function(rows){ rows.forEach(function(r){ if(isH(r)){ var k=Math.round(r.sz); if(hs.indexOf(k)<0) hs.push(k); } }); }); hs.sort(function(a,b){ return b-a; });
-    var out=[];
-    pages.forEach(function(rows,pi){ if(pi&&out.length&&plainText(out[out.length-1].html)) out.push(newBlock('p',''));
-      rows.forEach(function(r){ var t=r.t.replace(/\s+$/,''); if(!t.trim()){ if(out.length&&plainText(out[out.length-1].html)) out.push(newBlock('p','')); return; }
-        if(isH(r)){ var lv=Math.min(4,hs.indexOf(Math.round(r.sz))+1); out.push(newBlock('h'+lv,esc(t.trim()))); } else out.push(newBlock('p',esc(t))); }); });
+    var shortL=function(t){ return t.length<=40&&!/[。、，,]$/.test(t); };
+    var isBig=function(r){ var t=r.t.trim(); return body&&r.sz>=body*1.12&&t.length<=60; };
+    /* 太字：フォントが太字か、文字の濃さが本文よりはっきり濃い行 */
+    var dl=[]; pages.forEach(function(rows){ rows.forEach(function(r){ if(r.dens&&r.sz&&Math.abs(r.sz-body)<0.6&&r.t.trim().length>=6) dl.push(r.dens); }); }); dl.sort(function(a,b){ return a-b; }); var dmed=dl.length?dl[Math.floor(dl.length/2)]:0;
+    var isBoldH=function(r){ var t=r.t.trim(); return body&&(r.bold||(dmed&&r.dens>dmed*1.35))&&!isBig(r)&&r.sz>=body*0.95&&shortL(t); };
+    var hs=[]; pages.forEach(function(rows){ rows.forEach(function(r){ if(isBig(r)){ var k=Math.round(r.sz); if(hs.indexOf(k)<0) hs.push(k); } }); }); hs.sort(function(a,b){ return b-a; });
+    /* 大きさの段階が多すぎるときは近いものをまとめる */
+    while(hs.length>3){ var mi=1, md=1e9; for(var q=1;q<hs.length;q++){ if(hs[q-1]-hs[q]<md){ md=hs[q-1]-hs[q]; mi=q; } } hs.splice(mi,1); }
+    var lvOf=function(sz){ var k=Math.round(sz), lv=hs.length; for(var q=0;q<hs.length;q++){ if(k>=hs[q]){ lv=q; break; } } return lv+1; };
+    var boldLv=Math.min(4,hs.length+1);
+    var out=[]; var blank=function(){ if(out.length&&plainText(out[out.length-1].html)) out.push(newBlock('p','')); };
+    pages.forEach(function(rows,pi){ if(pi) blank();
+      rows.forEach(function(r){ var t=r.t.replace(/\s+$/,''); if(!t.trim()){ blank(); return; }
+        if(r.gap&&!isBig(r)&&!isBoldH(r)&&out.length&&!/^h\d$/.test(out[out.length-1].type)) blank();
+        var hh=(r.html||esc(t)).replace(/^(\s|&nbsp;)+/,'');
+        if(isBig(r)) out.push(newBlock('h'+Math.min(4,lvOf(r.sz)),hh));
+        else if(isBoldH(r)) out.push(newBlock('h'+boldLv,hh));
+        else out.push(newBlock('p',r.html||esc(t))); }); });
     while(out.length&&!plainText(out[out.length-1].html)) out.pop();
     return out; }
   function pdfToText(buf,ov){
