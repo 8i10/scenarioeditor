@@ -3812,7 +3812,7 @@ try{ if('scrollRestoration' in history) history.scrollRestoration='manual'; }cat
     for(var j=Z.length-1;j>=0;j--) replaceZone(segs,Z[j][0],Z[j][1],T[j]); }
   function htmlMatches(root,re){ var tm=textMap(root), out=[]; eachMatch(tm.str,re,function(k,len,m,g,gi){ var r=mapRange(tm.segs,k,k+len); if(r) out.push({g:g,gi:gi,a:k,b:k+len,segs:tm.segs,r:r,m:m}); }); return out; }
   /* あいまい検索のとき、置換後の文字の＊に、検索の＊に当たった文字を順に入れる */
-  function expandRep(rep,g){ if(!rep||!g||!(findBar&&findBar.querySelector('#findFz')&&findBar.querySelector('#findFz').checked)) return rep; var i=0; return String(rep).replace(/[＊*]/g,function(){ var x=g[i++]; return x==null?'':x; }); }
+  function expandRep(rep,g){ if(!rep||!g||!(findBar&&findBar.querySelector('#findFz')&&findBar.querySelector('#findFz').checked)) return rep; var parts=String(rep).split(/[＊*]/), out=parts[0]; for(var i=1;i<parts.length;i++){ var x=g[i-1]; x=x==null?'':String(x).replace(/^[\s\u3000]+|[\s\u3000]+$/g,''); if(!x) out=out.replace(/[\s\u3000※・:：\-－]+$/,''); out+=x+parts[i]; } return out; }
   function eachMatch(str,re,cb){ if(!re) return; re.lastIndex=0; var m; while((m=re.exec(str))){ if(!m[0].length){ re.lastIndex++; continue; } var gi=[]; if(m.indices) for(var q=1;q<m.length;q++){ if(m[q]!==undefined) gi.push(m.indices[q]); } cb(m.index,m[0].length,m[0],m.slice(1).filter(function(g){ return g!==undefined; }),gi); } }
   function unitCount(un,q){ if(unitIsCurrent(un)) return findHits.length; var bl=unitBlocks(un); if(bl){ var n=0; (function walk(a){ (a||[]).forEach(function(b){ n+=countInHtml(b.html,q); if(b.children) walk(b.children); }); })(bl); return n; } var t=unitPlain(un); return t?countInHtml(esc(t),q):0; }
   function unitReplace(un,q,rep,t){ var bl=unitBlocks(un), n=0; if(bl){ (function walk(a){ if(t&&isCtn(t)){ for(var ii=0;ii<(a||[]).length;ii++){ var bb=a[ii]; if(!isCtn(bb.type)&&boxify(bb,t,q,rep,a,ii)) n++; else if(bb.children) walk(bb.children); } return; } (a||[]).forEach(function(b){ var r2=replaceInHtml(b.html,q,rep); if(r2.n){ b.html=r2.html; n+=r2.n; if(t&&!isCtn(b.type)) b.type=t; } if(b.children) walk(b.children); }); })(bl); return n; }
@@ -3837,8 +3837,12 @@ try{ if('scrollRestoration' in history) history.scrollRestoration='manual'; }cat
     var ms=htmlMatches(d,re), hg=null; if(ms.length){ hit=ms[0].m; hg=ms[0].g; var gr=ms[0].r, gc=gr.commonAncestorContainer; while(gc&&gc!==d){ var full=document.createRange(); full.selectNodeContents(gc); if(gr.compareBoundaryPoints(Range.START_TO_START,full)<=0&&gr.compareBoundaryPoints(Range.END_TO_END,full)>=0){ gr.selectNode(gc); gc=gc.parentNode; } else break; } hitFrag=gr.cloneContents(); gr.deleteContents(); dropEmptyInline(d); }
     if(hit==null) return false;
     var rest=sanitize(d.innerHTML).replace(/^(?:\s|&nbsp;|<br\s*\/?>)+/i,'').replace(/(?:\s|&nbsp;|<br\s*\/?>)+$/i,'');
-    /* 見出し：置換後の文字があればそれ、空欄なら一致した文字を装飾ごと */
-    var hd=document.createElement('div'); if(rep) hd.appendChild(repFrag(expandRep(rep,hg))); else hd.appendChild(hitFrag);
+    /* 技能（※付き）：行の残りの文字を「※」の注記にする（中身は下の行から） */
+    var SK2=(t==='skill2'||t==='skcard2'), SKT=SK2||t==='skill'||t==='skcard', note='';
+    if(SK2&&rest){ note=plainText(rest).replace(/^[\s\u3000※]+|[\s\u3000]+$/g,''); rest=''; }
+    /* 見出し：置換後の文字があればそれ、空欄なら一致した文字を装飾ごと（技能は括弧を＜＞にそろえる） */
+    var hd=document.createElement('div'); if(rep) hd.appendChild(repFrag(expandRep(rep,hg))); else if(SKT) hd.appendChild(document.createTextNode(String(hit).replace(/^[\s\u3000]+|[\s\u3000]+$/g,'').replace(/[〈《<＜]/g,'＜').replace(/[〉》>＞]/g,'＞'))); else hd.appendChild(hitFrag);
+    if(note) hd.appendChild(document.createTextNode('　※'+note));
     var kids=[]; if(rest) kids.push(newBlock('p',rest));
     if(!rest&&arr&&idx!=null){ var base=b.indent||0, lead=/^(?:[\s\u3000]|&nbsp;)+/;
       while(idx+1<arr.length){ var nx=arr[idx+1]; if(!nx||isCtn(nx.type)) break; var ind=(nx.indent||0)>base, sp=lead.test(nx.html||'')&&plainText(nx.html||'').trim(); if(!ind&&!sp) break;
