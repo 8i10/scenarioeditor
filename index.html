@@ -854,6 +854,7 @@
       <button class="hm-item" id="btnRightMenu">右サイドにメニューを表示する</button>
       <button class="hm-item" id="btnPageLines">ページ区切りを表示</button>
       <button class="hm-item" id="btnSplitBr">改行を1行ずつ段落に分割</button>
+      <button class="hm-item" id="btnJoinWrap" title="PDFなどから取り込んだ文の途中の改行をつなげます。複数行を選んでいるときはその範囲、選んでいないときは表示中のページ全体">折り返しの改行をつなげる（PDFなど）</button>
       <div class="hm-sec">文字サイズ</div>
       <div class="hm-row"><span>大きさ</span>
         <div class="seg2" id="segFs"><button data-fs="xs">極小</button><button data-fs="sm" class="on">小</button><button data-fs="md">中</button></div>
@@ -5929,6 +5930,24 @@ try{ if('scrollRestoration' in history) history.scrollRestoration='manual'; }cat
     return changed;
   }
   document.getElementById('btnPageLines').onclick=function(){ state.pagelines=!state.pagelines; applyPageLines(); persist(); };
+  /* 文の途中で切れている行（PDFの折り返し）を次の行とつなげる */
+  function joinWrapLines(onlyIds){
+    var only=null; if(onlyIds&&onlyIds.length>1){ only={}; onlyIds.forEach(function(id){ only[id]=1; }); }
+    var lens=[]; (function walk(a){ (a||[]).forEach(function(b){ if(b.type==='p'&&(!only||only[b.id])){ var l=plainText(b.html||'').trim().length; if(l) lens.push(l); } if(b.children) walk(b.children); }); })(state.blocks);
+    lens.sort(function(a,b){ return a-b; }); var full=lens.length?Math.max(10,Math.floor(lens[Math.floor(lens.length*0.75)]*0.8)):10;
+    var END=/[。．！？!?」』）)】…：:]$/, START=/^[\s\u3000「『（(【・■◆●○◇◎※＜<#＃\-－―]/, n=0;
+    (function proc(arr){ for(var i=0;i<arr.length;i++){ var a=arr[i]; if(a.children) proc(a.children);
+      while(i+1<arr.length){ var b=arr[i+1]; if(a.type!=='p'||b.type!=='p'||(only&&(!only[a.id]||!only[b.id]))) break; if(b.children&&b.children.length) break;
+        var ta=plainText(a.html||'').trim(), tb=plainText(b.html||'');
+        if(!ta||!tb.trim()||ta.length<full||END.test(ta)||START.test(tb)||(a.indent||0)!==(b.indent||0)) break;
+        a.html=(a.html||'').replace(/(?:<br\s*\/?>|\s|&nbsp;)+$/i,'')+(b.html||''); arr.splice(i+1,1); n++; } } })(state.blocks);
+    if(n){ persist(); render(); } return n;
+  }
+  document.getElementById('btnJoinWrap').onclick=function(){
+    hmenu.classList.remove('show');
+    var ids=selectedBlockIds(); if(!(ids&&ids.length>1)&&!confirm('表示中のページで、文の途中で切れている改行をつなげます。よろしいですか？\n（一部だけ直したいときは、その範囲を選んでから実行してください）')) return;
+    var n=joinWrapLines(ids); alert(n?(n+'か所の改行をつなげました。'):'つなげる改行は見つかりませんでした。');
+  };
   document.getElementById('btnSplitBr').onclick=function(){
     hmenu.classList.remove('show');
     var did=splitAllBreaks();
@@ -6010,16 +6029,16 @@ try{ if('scrollRestoration' in history) history.scrollRestoration='manual'; }cat
     return draw.then(function(){ return page.getTextContent(); }).then(function(tc){
       var fontBold={}; var isBold=function(fn){ if(fn in fontBold) return fontBold[fn]; var b=false; try{ var f=page.commonObjs.get(fn); b=!!(f&&(f.bold||f.black||/bold|heavy|black|semibold|demi|w[6-9]\b/i.test(f.name||''))); }catch(_){ } fontBold[fn]=b; return b; };
       /* 1文字ごとの区切りで色と文字の濃さ（太字の目安）を読む */
-      var inkOf=function(it){ var n=Math.max(1,(it.str||'').length), res={cols:[],ink:0,area:0}; if(!cx||!lib||!lib.Util) return res; try{ var m=lib.Util.transform(vp.transform,it.transform), h=Math.max(4,Math.hypot(m[2],m[3])), W=Math.max(2,(it.width||0)*vp.scale), x0=m[4], y=Math.max(0,Math.floor(m[5]-h)), hh=Math.min(Math.ceil(h),cv.height-y), cw=W/n;
+      var inkOf=function(it){ var n=Math.max(1,(it.str||'').length), res={cols:[],ink:0,area:0,inks:[],areas:[]}; if(!cx||!lib||!lib.Util) return res; try{ var m=lib.Util.transform(vp.transform,it.transform), h=Math.max(4,Math.hypot(m[2],m[3])), W=Math.max(2,(it.width||0)*vp.scale), x0=m[4], y=Math.max(0,Math.floor(m[5]-h)), hh=Math.min(Math.ceil(h),cv.height-y), cw=W/n;
           for(var c=0;c<n;c++){ var x=Math.max(0,Math.floor(x0+c*cw)), w=Math.min(Math.max(1,Math.ceil(cw)),cv.width-x); if(w<1||hh<1){ res.cols.push(''); continue; }
             var d=cx.getImageData(x,y,w,hh).data, ink=0, col=0, cb={}, bn=0, best=null;
             for(var i=0;i<d.length;i+=4){ var r=d[i],g=d[i+1],b=d[i+2], lum=0.299*r+0.587*g+0.114*b; if(lum>225) continue; ink+=(255-lum)/255; if(Math.max(r,g,b)-Math.min(r,g,b)>50){ col++; var k=(r>>5)+'.'+(g>>5)+'.'+(b>>5), o=cb[k]||(cb[k]={n:0,r:0,g:0,b:0}); o.n++; o.r+=r; o.g+=g; o.b+=b; if(o.n>bn){ bn=o.n; best=o; } } }
-            res.ink+=ink; res.area+=w*hh;
+            res.ink+=ink; res.area+=w*hh; res.inks.push(ink); res.areas.push(w*hh);
             var inkPx=0; for(var i2=0;i2<d.length;i2+=4){ if(0.299*d[i2]+0.587*d[i2+1]+0.114*d[i2+2]<=225) inkPx++; }
             res.cols.push((best&&col>=Math.max(3,inkPx*0.3))?('#'+[best.r,best.g,best.b].map(function(v){ return ('0'+Math.round(v/best.n).toString(16)).slice(-2); }).join('')):''); }
         }catch(_){ } return res; };
       var rows=[];
-      tc.items.forEach(function(it){ if(!it.str&&!it.hasEOL) return; var y=Math.round(it.transform[5]), x=it.transform[4], sz=Math.abs(it.transform[3])||it.height||0, tx=it.str||'', has=!!tx.trim(); var row=rows.filter(function(r){ return Math.abs(r.y-y)<=Math.max(2,(it.height||10)*0.4); })[0]; if(!row){ row={y:y,items:[]}; rows.push(row); } var ik=has?inkOf(it):{cols:[],ink:0,area:0}; row.items.push({x:x,s:tx,sz:has?sz:0,cs:ik.cols,ink:ik.ink,area:ik.area,b:has?isBold(it.fontName):false}); });
+      tc.items.forEach(function(it){ if(!it.str&&!it.hasEOL) return; var y=Math.round(it.transform[5]), x=it.transform[4], sz=Math.abs(it.transform[3])||it.height||0, tx=it.str||'', has=!!tx.trim(); var row=rows.filter(function(r){ return Math.abs(r.y-y)<=Math.max(2,(it.height||10)*0.4); })[0]; if(!row){ row={y:y,items:[]}; rows.push(row); } var ik=has?inkOf(it):{cols:[],ink:0,area:0,inks:[],areas:[]}; var SYM=/[■□●○◆◇▲△▼▽★☆※◎▉▊█\s]/, ik2=0, ar2=0; for(var ci=0;ci<tx.length;ci++){ if(!SYM.test(tx[ci])&&ik.inks[ci]!=null){ ik2+=ik.inks[ci]; ar2+=ik.areas[ci]; } } row.items.push({x:x,w:it.width||0,s:tx,sz:has?sz:0,cs:ik.cols,ink:ik2,area:ar2,b:has?isBold(it.fontName):false}); });
       rows.sort(function(a,b){ return b.y-a.y; });
       var out=rows.map(function(r){ r.items.sort(function(a,b){ return a.x-b.x; });
         /* 似た色の続きは1つにまとめ、いちばん濃い色にする（文字の縁のにじみで色が少しずつ違うため） */
@@ -6027,7 +6046,7 @@ try{ if('scrollRestoration' in history) history.scrollRestoration='manual'; }cat
         var runs=[]; r.items.forEach(function(i){ for(var c=0;c<i.s.length;c++){ var ch=i.s[c], cc=(i.cs&&i.cs[c])||''; var last=runs[runs.length-1]; if(!ch.trim()&&last){ last.t+=ch; continue; } if(last&&near(last.c,cc)){ last.t+=ch; if(cc) last.c=deeper(last.c,cc); } else runs.push({t:ch,c:cc}); } });
         var html=runs.map(function(rn){ return rn.c?('<span style="color:'+rn.c+'">'+esc(rn.t)+'</span>'):esc(rn.t); }).join('');
         var bc=0, tc0=0, ink=0, area=0; r.items.forEach(function(i){ var n=i.s.trim().length; tc0+=n; if(i.b) bc+=n; ink+=i.ink||0; area+=i.area||0; });
-        return { t:r.items.map(function(i){ return i.s; }).join(''), html:html, sz:Math.max.apply(null,r.items.map(function(i){ return i.sz; }).concat([0])), bold:tc0>0&&bc/tc0>0.6, dens:area?ink/area:0, y:r.y }; });
+        return { t:r.items.map(function(i){ return i.s; }).join(''), html:html, sz:Math.max.apply(null,r.items.map(function(i){ return i.sz; }).concat([0])), bold:tc0>0&&bc/tc0>0.6, dens:area?ink/area:0, y:r.y, x0:Math.min.apply(null,r.items.filter(function(i){ return i.s.trim(); }).map(function(i){ return i.x; }).concat([1e9])), x1:Math.max.apply(null,r.items.map(function(i){ return i.x+(i.w||0); }).concat([0])) }; });
       /* 行の間が広いところに空行を入れる（段落の区切り） */
       for(var k2=1;k2<out.length;k2++){ var gp2=out[k2-1].y-out[k2].y, sz2=Math.max(out[k2-1].sz||0,out[k2].sz||0); if(sz2&&gp2>sz2*2.1) out[k2].gap=true; }
       return out;
@@ -6042,15 +6061,23 @@ try{ if('scrollRestoration' in history) history.scrollRestoration='manual'; }cat
     var isBig=function(r){ var t=r.t.trim(); return body&&r.sz>=body*1.12&&t.length<=60; };
     /* 太字：フォントが太字か、文字の濃さが本文よりはっきり濃い行 */
     var dl=[]; pages.forEach(function(rows){ rows.forEach(function(r){ if(r.dens&&r.sz&&Math.abs(r.sz-body)<0.6&&r.t.trim().length>=6) dl.push(r.dens); }); }); dl.sort(function(a,b){ return a-b; }); var dmed=dl.length?dl[Math.floor(dl.length/2)]:0;
-    var isBoldH=function(r){ var t=r.t.trim(); return body&&(r.bold||(dmed&&r.dens>dmed*1.35))&&!isBig(r)&&r.sz>=body*0.95&&shortL(t); };
+    var isBoldH=function(r){ var t=r.t.trim(); return body&&(r.bold||(dmed&&r.dens>dmed*1.9))&&!isBig(r)&&r.sz>=body*0.95&&shortL(t); };
     var hs=[]; pages.forEach(function(rows){ rows.forEach(function(r){ if(isBig(r)){ var k=Math.round(r.sz); if(hs.indexOf(k)<0) hs.push(k); } }); }); hs.sort(function(a,b){ return b-a; });
     /* 大きさの段階が多すぎるときは近いものをまとめる */
     while(hs.length>3){ var mi=1, md=1e9; for(var q=1;q<hs.length;q++){ if(hs[q-1]-hs[q]<md){ md=hs[q-1]-hs[q]; mi=q; } } hs.splice(mi,1); }
     var lvOf=function(sz){ var k=Math.round(sz), lv=hs.length; for(var q=0;q<hs.length;q++){ if(k>=hs[q]){ lv=q; break; } } return lv+1; };
     var boldLv=Math.min(4,hs.length+1);
     var out=[]; var blank=function(){ if(out.length&&plainText(out[out.length-1].html)) out.push(newBlock('p','')); };
+    var END=/[。．！？!?」』）)】…：:]$/;
     pages.forEach(function(rows,pi){ if(pi) blank();
-      rows.forEach(function(r){ var t=r.t.replace(/\s+$/,''); if(!t.trim()){ blank(); return; }
+      /* 文字の行の右端・左端（本文の行の多いところ）。右端まで届いた行は折り返しとみなして次の行とつなぐ */
+      var xs1=rows.filter(function(r){ return r.t.trim()&&r.sz&&Math.abs(r.sz-body)<0.6; }).map(function(r){ return r.x1; }).sort(function(a,b){ return a-b; });
+      var xs0=rows.filter(function(r){ return r.t.trim()&&r.sz&&Math.abs(r.sz-body)<0.6; }).map(function(r){ return r.x0; }).sort(function(a,b){ return a-b; });
+      var right=xs1.length?xs1[Math.floor(xs1.length*0.9)]:0, left=xs0.length?xs0[Math.floor(xs0.length*0.1)]:0, prevR=null;
+      rows.forEach(function(r){ var t=r.t.replace(/\s+$/,''); if(!t.trim()){ blank(); prevR=null; return; }
+        var lastB=out[out.length-1], cont=prevR&&lastB&&lastB.type==='p'&&plainText(lastB.html||'').trim()&&!r.gap&&!isBig(r)&&!isBoldH(r)&&right&&prevR.x1>=right-(prevR.sz||body)*1.6&&Math.abs((prevR.sz||body)-(r.sz||body))<0.6&&!END.test(prevR.t.trim())&&!(r.x0>left+(r.sz||body)*0.8);
+        prevR=r;
+        if(cont){ lastB.html=(lastB.html||'')+(r.html||esc(t)).replace(/^(\s|&nbsp;)+/,''); return; }
         if(r.gap&&!isBig(r)&&!isBoldH(r)&&out.length&&!/^h\d$/.test(out[out.length-1].type)) blank();
         var hh=(r.html||esc(t)).replace(/^(\s|&nbsp;)+/,'');
         if(isBig(r)) out.push(newBlock('h'+Math.min(4,lvOf(r.sz)),hh));
