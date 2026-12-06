@@ -3842,7 +3842,11 @@ try{ if('scrollRestoration' in history) history.scrollRestoration='manual'; }cat
     var kids=[]; if(rest) kids.push(newBlock('p',rest));
     if(!rest&&arr&&idx!=null){ var base=b.indent||0, lead=/^(?:[\s\u3000]|&nbsp;)+/;
       while(idx+1<arr.length){ var nx=arr[idx+1]; if(!nx||isCtn(nx.type)) break; var ind=(nx.indent||0)>base, sp=lead.test(nx.html||'')&&plainText(nx.html||'').trim(); if(!ind&&!sp) break;
-        arr.splice(idx+1,1); nx.html=(nx.html||'').replace(lead,''); if(nx.indent) nx.indent=Math.max(0,nx.indent-base-1); kids.push(nx); } }
+        arr.splice(idx+1,1); nx.html=(nx.html||'').replace(lead,''); if(nx.indent) nx.indent=Math.max(0,nx.indent-base-1); kids.push(nx); }
+      /* 字下げした行が無いときは、空行までの行を中へ（見出し・枠・同じ検索に一致する行の手前で止める） */
+      if(!kids.length){ var HDT={h1:1,h2:1,h3:1,h4:1,h5:1,title:1,tagline:1,divider:1};
+        while(idx+1<arr.length){ var nx2=arr[idx+1]; if(!nx2||isCtn(nx2.type)||HDT[nx2.type]) break; if(!plainText(nx2.html||'').trim()&&!/<img/i.test(nx2.html||'')) break; if(countInHtml(nx2.html,q)) break;
+          arr.splice(idx+1,1); kids.push(nx2); } } }
     if(!kids.length) kids.push(newBlock('p',''));
     b.type=t; b.html=(t==='ccard0')?'':(sanitize(hd.innerHTML).replace(/^(?:\s|&nbsp;)+|(?:\s|&nbsp;)+$/g,'')||defLabel(t)); b.children=kids; b.collapsed=false; delete b.indent;
     return true; }
