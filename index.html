@@ -6046,13 +6046,17 @@ try{ if('scrollRestoration' in history) history.scrollRestoration='manual'; }cat
             res.cols.push((best&&col>=Math.max(3,inkPx*0.3))?('#'+[best.r,best.g,best.b].map(function(v){ return ('0'+Math.round(v/best.n).toString(16)).slice(-2); }).join('')):''); }
         }catch(_){ } return res; };
       /* 文字の部品を集める */
-      var its=[];
-      tc.items.forEach(function(it){ if(!it.str&&!it.hasEOL) return; var y=Math.round(it.transform[5]), x=it.transform[4], sz=Math.abs(it.transform[3])||it.height||0, tx=it.str||'', has=!!tx.trim(); var ik=has?inkOf(it):{cols:[],ink:0,area:0,inks:[],areas:[]}; var SYM=/[■□●○◆◇▲△▼▽★☆※◎▉▊█\s]/, ik2=0, ar2=0; for(var ci=0;ci<tx.length;ci++){ if(!SYM.test(tx[ci])&&ik.inks[ci]!=null){ ik2+=ik.inks[ci]; ar2+=ik.areas[ci]; } } its.push({x:x,y:y,h:it.height||sz||10,w:it.width||0,s:tx,sz:has?sz:0,cs:ik.cols,ink:ik2,area:ar2,b:has?isBold(it.fontName):false}); });
+      var its=[], seenPos={};
+      tc.items.forEach(function(it){ if(!it.str&&!it.hasEOL) return; var y=Math.round(it.transform[5]), x=it.transform[4], sz=Math.abs(it.transform[3])||it.height||0, tx=it.str||'', has=!!tx.trim();
+        /* 太字に見せるため同じ文字を同じ位置に2回描いているPDFがあるので、重なった同じ文字は1つにする */
+        if(has){ var pk=tx+'@'+Math.round(x)+','+y; if(seenPos[pk]) return; var dup=false; for(var dx=-1;dx<=1&&!dup;dx++) for(var dy=-1;dy<=1&&!dup;dy++){ if(seenPos[tx+'@'+(Math.round(x)+dx)+','+(y+dy)]) dup=true; } if(dup) return; seenPos[pk]=1; } var ik=has?inkOf(it):{cols:[],ink:0,area:0,inks:[],areas:[]}; var SYM=/[■□●○◆◇▲△▼▽★☆※◎▉▊█\s]/, ik2=0, ar2=0; for(var ci=0;ci<tx.length;ci++){ if(!SYM.test(tx[ci])&&ik.inks[ci]!=null){ ik2+=ik.inks[ci]; ar2+=ik.areas[ci]; } } its.push({x:x,y:y,h:it.height||sz||10,w:it.width||0,s:tx,sz:has?sz:0,cs:ik.cols,ink:ik2,area:ar2,b:has?isBold(it.fontName):false}); });
+      /* 同じ位置で、長い文字の中に含まれる短い文字（重ねて描かれた見出しの一部など）は取り除く */
+      its=its.filter(function(a){ var at=a.s.trim(); if(!at) return true; return !its.some(function(b){ if(b===a) return false; var bt=b.s.trim(); return bt.length>at.length&&Math.abs(b.y-a.y)<=1&&bt.indexOf(at)>=0&&a.x>=b.x-1&&a.x+a.w<=b.x+b.w+1; }); });
       /* 2段組：ページの中ほどに、どの文字もかからない縦のすき間があれば、左の段→右の段の順に読む（すき間をまたぐ見出しなどは区切りにする） */
       var PW=Math.abs((page.view&&page.view[2])||vp.width/vp.scale), gx=null, txt=its.filter(function(i){ return i.s.trim(); });
       if(PW&&txt.length>=8){ var bins=new Array(Math.ceil(PW)+1).fill(0); txt.forEach(function(i){ if(i.w>PW*0.6) return; for(var u=Math.max(0,Math.floor(i.x));u<=Math.min(bins.length-1,Math.ceil(i.x+i.w));u++) bins[u]++; });
         var bestL=0, bestC=null, run=0; for(var u2=Math.floor(PW*0.3);u2<=Math.ceil(PW*0.7);u2++){ if(!bins[u2]){ run++; if(run>bestL){ bestL=run; bestC=u2-run/2; } } else run=0; }
-        if(bestC!=null&&bestL>=Math.max(6,PW*0.015)){ var nl=txt.filter(function(i){ return i.x+i.w<=bestC; }).length, nr=txt.filter(function(i){ return i.x>=bestC; }).length; if(nl>=txt.length*0.2&&nr>=txt.length*0.2) gx=bestC; } }
+        if(bestC!=null&&bestL>=Math.max(3,PW*0.007)){ var nl=txt.filter(function(i){ return i.x+i.w<=bestC; }).length, nr=txt.filter(function(i){ return i.x>=bestC; }).length; if(nl>=txt.length*0.2&&nr>=txt.length*0.2) gx=bestC; } }
       var rowsOf=function(list,col){ var rows=[]; list.forEach(function(i){ var row=rows.filter(function(r){ return Math.abs(r.y-i.y)<=Math.max(2,i.h*0.4); })[0]; if(!row){ row={y:i.y,items:[],col:col}; rows.push(row); } row.items.push(i); }); rows.sort(function(a,b){ return b.y-a.y; }); return rows; };
       var rows=[];
       if(gx==null) rows=rowsOf(its,'');
@@ -6076,6 +6080,9 @@ try{ if('scrollRestoration' in history) history.scrollRestoration='manual'; }cat
   function pdfPageText(page){ return pdfPageRows(page).then(function(rows){ page.__rows=rows; return rows.map(function(r){ return r.t; }).join('\n'); }); }
   /* 見出し：本文より大きい文字の短い行（大きい順に 見出し1・2…）、続いて本文と同じ大きさの太字の短い行。見出し3まで（多いときは4） */
   function pdfRowsToBlocks(pages){
+    /* ページ番号だけの行と、毎ページ同じ位置に出る見出し・柱（2回目以降）を除く */
+    var rep0={}; pages.forEach(function(rows){ var seen={}; rows.forEach(function(r){ var k=r.t.trim()+'@'+Math.round((r.y||0)/3); if(r.t.trim()&&!seen[k]){ seen[k]=1; rep0[k]=(rep0[k]||0)+1; } }); });
+    var used={}; pages=pages.map(function(rows){ return rows.filter(function(r){ var t=r.t.trim(); if(/^[-‐－—]?\s*\d{1,3}\s*[-‐－—]?$/.test(t)) return false; var k=t+'@'+Math.round((r.y||0)/3); if(t&&rep0[k]>=3&&rep0[k]>=pages.length*0.1){ if(used[k]) return false; used[k]=1; } return true; }); });
     var cnt={}; pages.forEach(function(rows){ rows.forEach(function(r){ var t=r.t.trim(); if(!t||!r.sz) return; var k=Math.round(r.sz*2)/2; cnt[k]=(cnt[k]||0)+t.length; }); });
     var body=0, best=-1; Object.keys(cnt).forEach(function(k){ if(cnt[k]>best){ best=cnt[k]; body=+k; } });
     var shortL=function(t){ return t.length<=40&&!/[。、，,]$/.test(t); };
