@@ -159,6 +159,9 @@
   .block[data-type="title"]+.block.has-bg,.block[data-type="h1"]+.block.has-bg,.block[data-type="h2"]+.block.has-bg,.block[data-type="h3"]+.block.has-bg,.block[data-type="h4"]+.block.has-bg,.block[data-type="h5"]+.block.has-bg{padding-top:.3em;margin-top:1em}
   .block>.bgrip{position:absolute;left:-24px;top:3px;display:none;align-items:center;justify-content:center;width:18px;height:22px;color:var(--muted);cursor:grab;border-radius:5px;font-size:12px;letter-spacing:-3px;padding-right:2px;background:var(--card);box-shadow:inset 0 0 0 1px var(--line);z-index:5;-webkit-user-select:none;user-select:none}
   body.alt-grip .block>.bgrip{display:flex}
+  /* iPad：画面の端で全体がびよんと動かないように、各欄のスクロールはその欄の中だけで止める */
+  html.ios-ed,html.ios-ed body{overscroll-behavior:none}
+  body.ios-ed *{overscroll-behavior:contain}
   body.ios-ed .block>.bgrip{touch-action:none;-webkit-user-select:none;user-select:none;-webkit-touch-callout:none}
   .colcell .block>.bgrip{left:-18px}
   .block>.bgrip:hover{background:var(--red);color:#fff;box-shadow:none}
@@ -3486,7 +3489,7 @@ try{ if('scrollRestoration' in history) history.scrollRestoration='manual'; }cat
   /* iPad・iPhone：「⋮⋮」をタップでメニュー、押したまま動かして並べ替え（ブラウザのドラッグに頼らない） */
   var IOS=/iPad|iPhone|iPod/.test(navigator.userAgent)||(navigator.platform==='MacIntel'&&navigator.maxTouchPoints>1);
   if(IOS){
-    document.body.classList.add('ios-ed');
+    document.body.classList.add('ios-ed'); document.documentElement.classList.add('ios-ed');
     doc.addEventListener('pointerdown',function(e){ var grip=e.target.closest&&e.target.closest('.bgrip'); if(!grip) return; var blk=grip.closest('.block'); if(!blk) return; e.preventDefault(); e.stopPropagation();
       var id=blk.dataset.id, sx=e.clientX, sy=e.clientY, moving=false, over=null;
       try{ grip.setPointerCapture(e.pointerId); }catch(_){}
@@ -3665,6 +3668,8 @@ try{ if('scrollRestoration' in history) history.scrollRestoration='manual'; }cat
   var savedRange=null;
   function saveSel(){ var s=window.getSelection(); if(s.rangeCount){ savedRange=s.getRangeAt(0).cloneRange(); } }
   function restoreSel(){ if(savedRange){ try{ var s=window.getSelection(); s.removeAllRanges(); s.addRange(savedRange); }catch(e){} } }
+  /* iPadなどでメニューを触ると範囲選択が外れるため、直前に本文で選んでいた範囲を戻す */
+  function ensureSel(){ try{ var s=window.getSelection(); var inDoc=s.rangeCount&&!s.isCollapsed&&doc.contains(s.getRangeAt(0).commonAncestorContainer); if(inDoc) return; if(savedRange&&!savedRange.collapsed&&doc.contains(savedRange.startContainer)&&doc.contains(savedRange.endContainer)){ s.removeAllRanges(); s.addRange(savedRange); } }catch(_){ } }
   function normHex(v){ v=(v||'').trim(); if(/^#?[0-9a-fA-F]{6}$/.test(v)) return '#'+v.replace('#',''); if(/^#?[0-9a-fA-F]{3}$/.test(v)){var h=v.replace('#','');return '#'+h[0]+h[0]+h[1]+h[1]+h[2]+h[2];} return null; }
   function syncSelectionHtml(){
     var info=selectionBes();
@@ -4298,15 +4303,19 @@ try{ if('scrollRestoration' in history) history.scrollRestoration='manual'; }cat
     if(isCtn(type)&&type!=='columns'&&type!=='col'){
       var inf=selectionBes();
       if(inf){
-        var ids=[], seen={}; inf.list.forEach(function(be){ if(be.classList.contains('lbl')) return; var id=be.dataset.id; if(!seen[id]){ seen[id]=1; ids.push(id); } });
-        var cs=ids.map(function(id){ return ctx(id); }).filter(function(cc){ return cc&&!isCtn(cc.b.type); });
+        var ids=[], seen={}; inf.list.forEach(function(be){ var id=be.dataset.id; if(!seen[id]){ seen[id]=1; ids.push(id); } });
+        var cs0=ids.map(function(id){ return ctx(id); }).filter(Boolean);
+        /* 選んだ範囲に枠（情報枠など）が入っていて並びが違うときは、いちばん外側の行・枠でそろえる（枠も丸ごと中へ入れる） */
+        if(cs0.length&&!cs0.every(function(cc){ return cc.arr===cs0[0].arr; })){ var tops=[], ts={}; ids.forEach(function(id){ var tb=topLevelBlockOf(id); if(tb&&!ts[tb.id]){ ts[tb.id]=1; tops.push(tb.id); } }); cs0=tops.map(function(id){ return ctx(id); }).filter(Boolean); }
+        else cs0=cs0.filter(function(cc,ix){ return !(isCtn(cc.b.type)&&cs0.some(function(o){ return o!==cc&&o.parent===cc.b; })); });
+        var cs=cs0.filter(function(cc,ix,a){ return a.findIndex(function(o){ return o.b.id===cc.b.id; })===ix; });
         if(cs.length>=2 && cs.every(function(cc){ return cc.arr===cs[0].arr; })){
-          inf.list.forEach(function(be){ var cc=ctx(be.dataset.id); if(cc) cc.b.html=sanitize(be.innerHTML); });
+          inf.list.forEach(function(be){ var cc=ctx(be.dataset.id); if(cc&&!be.classList.contains('lbl')&&!isCtn(cc.b.type)) cc.b.html=sanitize(be.innerHTML); });
           cs.sort(function(x,y){ return x.i-y.i; });
           var arr=cs[0].arr, at=cs[0].i, blocks=cs.map(function(cc){ return cc.b; });
           for(var k=cs.length-1;k>=0;k--) arr.splice(cs[k].i,1);
           var box=newBlock(type,'');
-          if(type==='ccard0'){ box.html=''; box.children=blocks; }
+          if(type==='ccard0'||isCtn(blocks[0].type)){ box.html=(type==='ccard0')?'':defLabel(type); box.children=blocks; }
           else { var first=blocks.shift(); box.html=first.html||defLabel(type); box.children=blocks.length?blocks:[newBlock('p','')]; }
           arr.splice(at,0,box);
           render();
@@ -4328,7 +4337,8 @@ try{ if('scrollRestoration' in history) history.scrollRestoration='manual'; }cat
     if(!afterDivider(b)){ var be=doc.querySelector('.block[data-id="'+b.id+'"] '+(b.type==='ccard0'?'.children .be':'.be')); if(be) setCaretEnd(be); }
     persist();
   }
-  if(rbar){ rbar.addEventListener('mousedown',function(e){ if(e.target.closest('.rb-item')) e.preventDefault(); }); rbar.addEventListener('click',function(e){ if(e.target.id==='rbX'){ state.rightMenu=false; applyRightMenu(); persist(); return; } var accH=e.target.closest('.macc-h'); if(accH){ accH.parentNode.classList.toggle('open'); return; } var it=e.target.closest('.rb-item'); if(it){ if(it.getAttribute('data-reg')){ registerSelection(it.getAttribute('data-reg'), it); return; } if(it.getAttribute('data-rimg')){ triggerImageInsert(focusedId,false); return; } if(it.getAttribute('data-rcol2')){ createColumns(focusedId,false); return; } if(it.getAttribute('data-rdup')){ var c=focusedId?ctx(focusedId):null; if(c){ var cp=JSON.parse(JSON.stringify(c.b)); (function re(x){x.id=nid();(x.children||[]).forEach(re);})(cp); c.arr.splice(c.i+1,0,cp); render(); persist(); } return; } if(it.getAttribute('data-rdel')){ deleteSelection(); return; } if(it.getAttribute('data-rbelow')){ addLineBelow(focusedId); return; } if(it.getAttribute('data-rnpc')){ insertNpcRef(it.getAttribute('data-rnpc')==='card'); return; } rightInsert(it.getAttribute('data-rt')); } }); rbar.addEventListener('click',function(e){ if(rbTemp && (e.target.closest('.rb-item')||e.target.id==='rbX')){ rbTemp=false; applyRightMenu(); } }); }
+  if(rbar){ rbar.addEventListener('mousedown',function(e){ if(e.target.closest('.rb-item')||e.target.closest('.macc-h')) e.preventDefault(); });
+    rbar.addEventListener('pointerdown',function(e){ if(e.pointerType!=='mouse'&&(e.target.closest('.rb-item')||e.target.closest('.macc-h'))) e.preventDefault(); }); rbar.addEventListener('click',function(e){ if(e.target.id==='rbX'){ state.rightMenu=false; applyRightMenu(); persist(); return; } var accH=e.target.closest('.macc-h'); if(accH){ accH.parentNode.classList.toggle('open'); ensureSel(); return; } var it=e.target.closest('.rb-item'); if(it){ ensureSel(); if(it.getAttribute('data-reg')){ registerSelection(it.getAttribute('data-reg'), it); return; } if(it.getAttribute('data-rimg')){ triggerImageInsert(focusedId,false); return; } if(it.getAttribute('data-rcol2')){ createColumns(focusedId,false); return; } if(it.getAttribute('data-rdup')){ var c=focusedId?ctx(focusedId):null; if(c){ var cp=JSON.parse(JSON.stringify(c.b)); (function re(x){x.id=nid();(x.children||[]).forEach(re);})(cp); c.arr.splice(c.i+1,0,cp); render(); persist(); } return; } if(it.getAttribute('data-rdel')){ deleteSelection(); return; } if(it.getAttribute('data-rbelow')){ addLineBelow(focusedId); return; } if(it.getAttribute('data-rnpc')){ insertNpcRef(it.getAttribute('data-rnpc')==='card'); return; } rightInsert(it.getAttribute('data-rt')); } }); rbar.addEventListener('click',function(e){ if(rbTemp && (e.target.closest('.rb-item')||e.target.id==='rbX')){ rbTemp=false; applyRightMenu(); } }); }
   (function(){ var b=document.getElementById('btnRightMenu'); if(b) b.onclick=function(){ state.rightMenu=!state.rightMenu; applyRightMenu(); persist(); hmenu.classList.remove('show'); }; })();
   /* ---- ルビ設定（作品ごと） ---- */
   var matOvl=document.getElementById('matOvl');
