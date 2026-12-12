@@ -2847,8 +2847,10 @@ try{ if('scrollRestoration' in history) history.scrollRestoration='manual'; }cat
   function revealEl(el){ var t=el&&el.closest?(el.closest('.block,.colcell')||el):el; if(!t||!t.getBoundingClientRect) return; var r=t.getBoundingClientRect(), vh=window.innerHeight||document.documentElement.clientHeight; if(r.bottom<60||r.top>vh-40){ try{ t.scrollIntoView({block:'center'}); }catch(_){} } }
   /* iPadのSafariは中身が空の行にカーソルを置けず、別の場所に文字が入ってしまうため、空の行には改行を1つ入れておく */
   function iosFill(el){ if(typeof IOS!=='undefined'&&IOS&&el&&el.classList&&el.classList.contains('be')&&!(el.textContent||'').length&&!el.querySelector('br,img')){ el.appendChild(document.createElement('br')); return true; } return !!(el&&el.childNodes.length===1&&el.firstChild.nodeName==='BR'); }
-  function setCaretEnd(el){ focusDoc(); var r=document.createRange(); r.selectNodeContents(el); r.collapse(false); if(iosFill(el)){ r.setStart(el,0); r.collapse(true); } var s=window.getSelection(); s.removeAllRanges(); s.addRange(r); revealEl(el); }
-  function setCaretStart(el){ focusDoc(); iosFill(el); var r=document.createRange(); r.selectNodeContents(el); r.collapse(true); var s=window.getSelection(); s.removeAllRanges(); s.addRange(r); revealEl(el); }
+  /* 技能の見出し：カーソルは必ず技能名（※付きで注記があれば注記）の文字の中に置く（外に置くと日本語入力の1文字目が確定されてしまう） */
+  function skSpot(el,atEnd){ if(!el||!el.querySelector) return null; var nm=el.querySelector(':scope>.sknm'); if(!nm) return null; var nt=el.querySelector(':scope>.sk-note'); var tg=(atEnd&&nt&&(nt.textContent||'').replace(/\u200B/g,''))?nt:nm; if(!tg.firstChild) tg.appendChild(document.createTextNode('\u200B')); var tn=tg.lastChild; while(tn&&tn.nodeType!==3&&tn.lastChild) tn=tn.lastChild; if(!tn||tn.nodeType!==3) return null; return {node:tn,off:atEnd?tn.length:((tn.data.charAt(0)==='\u200B')?1:0)}; }
+  function setCaretEnd(el){ focusDoc(); var r=document.createRange(); r.selectNodeContents(el); r.collapse(false); if(iosFill(el)){ r.setStart(el,0); r.collapse(true); } var sk=skSpot(el,true); if(sk){ r.setStart(sk.node,sk.off); r.collapse(true); } var s=window.getSelection(); s.removeAllRanges(); s.addRange(r); revealEl(el); }
+  function setCaretStart(el){ focusDoc(); iosFill(el); var r=document.createRange(); r.selectNodeContents(el); r.collapse(true); var sk=skSpot(el,false); if(sk){ r.setStart(sk.node,sk.off); r.collapse(true); } var s=window.getSelection(); s.removeAllRanges(); s.addRange(r); revealEl(el); }
   /* カーソルより前（後）に文字・画像・改行が無いか（改行だけの行頭で前の行と結合しないように） */
   function caretSideEmpty(el,after){
     var sel=window.getSelection(); if(!sel.rangeCount) return true;
@@ -3277,7 +3279,10 @@ try{ if('scrollRestoration' in history) history.scrollRestoration='manual'; }cat
       return;
     }
   });
-  document.addEventListener('selectionchange',function(){ if(_composing) return; var be=curBe(); if(be){ focusedId=be.dataset.id; saveSel(); } });
+  document.addEventListener('selectionchange',function(){ if(_composing) return; var be=curBe(); if(be){ focusedId=be.dataset.id;
+      /* 技能の見出しで、カーソルが技能名・注記の外にあれば中へ移す */
+      var s0=window.getSelection(); if(s0.rangeCount&&s0.isCollapsed&&be.querySelector(':scope>.sknm')){ var an=s0.anchorNode, inSpan=an&&(an.nodeType===3?an.parentNode:an).closest&&(an.nodeType===3?an.parentNode:an).closest('.sknm,.sk-note'); var nmE=!(be.querySelector(':scope>.sknm').textContent||'').replace(/\u200B/g,''), ntE0=be.querySelector(':scope>.sk-note'); if(inSpan&&inSpan.classList.contains('sk-note')&&nmE&&!(inSpan.textContent||'').replace(/\u200B/g,'')) inSpan=null; if(!inSpan&&nmE){ var skn=skSpot(be,false); if(skn){ var rn=document.createRange(); rn.setStart(skn.node,skn.node.length); rn.collapse(true); s0.removeAllRanges(); s0.addRange(rn); return; } } if(!inSpan){ var nt0=be.querySelector(':scope>.sk-note'); var after=(an===be&&s0.anchorOffset>0); var sk=skSpot(be,after); if(after&&nt0){ if(!nt0.firstChild) nt0.appendChild(document.createTextNode('\u200B')); var tn0=nt0.lastChild; if(tn0&&tn0.nodeType===3) sk={node:tn0,off:tn0.length}; } if(sk){ var rr=document.createRange(); rr.setStart(sk.node,sk.off); rr.collapse(true); s0.removeAllRanges(); s0.addRange(rr); return; } } }
+      saveSel(); } });
 
   /* ---- スラッシュ ---- */
   var slash={active:false,be:null,b:null};
