@@ -5751,7 +5751,7 @@ try{ if('scrollRestoration' in history) history.scrollRestoration='manual'; }cat
     var dl=document.getElementById('pvDownload'); if(dl) dl.onclick=function(){ exportHTML(false); };
     var bp=document.getElementById('btnPreview'); if(bp) bp.onclick=function(){ exportHTML(true); };
   })();
-  document.getElementById('btnHtml').onclick=function(){ pickExportPages('HTMLで保存',function(){ exportHTML(false); }); };
+  document.getElementById('btnHtml').onclick=function(){ pickExportPages('HTMLで保存',function(){ exportHTML(false); },true); };
   /* 閲覧用HTMLの中身を暗号化して保存する（ソースを表示しても本文が読めないように）。開いたときにページ内で復元して表示する */
   var ENC_DECODER='(function(){var e=document.getElementById("scn-enc");if(!e)return;var k=e.getAttribute("data-k"),kb=[];for(var i=0;i<k.length;i+=2)kb.push(parseInt(k.substr(i,2),16));var d=atob(e.textContent.replace(/\\s/g,"")),u=new Uint8Array(d.length);for(var j=0;j<d.length;j++)u[j]=d.charCodeAt(j)^kb[j%kb.length];e.parentNode.removeChild(e);document.write(new TextDecoder().decode(u).replace(/^<!DOCTYPE html>/i,""));})();';
   function encodeViewerHTML(html){
@@ -5874,12 +5874,28 @@ try{ if('scrollRestoration' in history) history.scrollRestoration='manual'; }cat
   /* ノベルゲームでコマを貼り付けるための読み取り関数（エディタと同じもの） */
   function novelLib(){ return 'var NVLIB=(function(){'+[pcNumI,npcHp,npcMp,npcDb,pcDerivedVal,parseSkills,parseBattlePalette].map(function(f){ return f.toString(); }).join('\n').replace(/<\//g,'<\\/')+'\nreturn {pcDerivedVal:pcDerivedVal,parseSkills:parseSkills,parseBattlePalette:parseBattlePalette};})();\n'; }
   /* 出力するページを選ぶ（ページが1つなら選ばずにそのまま） */
-  function pickExportPages(title,cb){ var pgs=state.pages||[]; if(pgs.length<=1){ window.__expIds=null; cb(); return; }
+  /* 出力するページと見出しを選ぶ（withHeads：見出しごとに選べる。外した見出しは、次の同じか上の階層の見出しまでを出力しない） */
+  var HLV={h1:1,h2:2,h3:3,h4:4,h5:5,th1:1,th2:2,th3:3,th4:4,th5:5};
+  function pageHeads(p){ return (p.blocks||[]).filter(function(b){ return HLV[b.type]&&plainText(b.html||'').trim(); }).map(function(b){ return {id:b.id,lv:HLV[b.type],t:plainText(b.html||'').trim()}; }); }
+  function pickExportPages(title,cb,withHeads){ var pgs=state.pages||[]; var anyH=withHeads&&pgs.some(function(p){ return pageHeads(p).length; });
+    if(pgs.length<=1&&!anyH){ window.__expIds=null; window.__expSkip=null; cb(); return; }
     var ov=document.createElement('div'); ov.className='ovl show'; ov.style.zIndex='99999';
-    ov.innerHTML='<div class="dlg" style="max-width:420px"><div class="dlg-h">'+esc(title)+'：出力するページ</div><div class="dlg-b"><div style="display:flex;gap:8px;margin-bottom:8px"><button class="hb2" data-all="1">すべて選択</button><button class="hb2" data-all="0">すべて解除</button></div>'+pgs.map(function(p,i){ return '<label style="display:flex;gap:8px;align-items:center;padding:4px 0;font-size:13px"><input type="checkbox" class="xp-pg" value="'+p.id+'" checked> '+esc(p.name||('ページ'+(i+1)))+'</label>'; }).join('')+'</div><div class="dlg-f"><button class="hb2" id="xpCancel">キャンセル</button> <button class="hb2 pri" id="xpGo">出力</button></div></div>';
+    var rows=pgs.map(function(p,i){ var hs=withHeads?pageHeads(p):[]; return '<label class="xp-row" style="display:flex;gap:8px;align-items:center;padding:4px 0;font-size:13px;font-weight:700"><input type="checkbox" class="xp-pg" value="'+p.id+'" checked> '+esc(p.name||('ページ'+(i+1)))+'</label>'
+      +hs.map(function(h){ return '<label class="xp-row" style="display:flex;gap:8px;align-items:center;padding:2px 0 2px '+(10+h.lv*14)+'px;font-size:12px"><input type="checkbox" class="xp-h" value="'+h.id+'" data-pg="'+p.id+'" data-lv="'+h.lv+'" checked> <span style="overflow:hidden;text-overflow:ellipsis;white-space:nowrap">'+esc(h.t)+'</span></label>'; }).join(''); }).join('');
+    ov.innerHTML='<div class="dlg" style="max-width:480px"><div class="dlg-h">'+esc(title)+'：出力する'+(withHeads?'ページ・見出し':'ページ')+'</div><div class="dlg-b">'+(withHeads?'<div class="fhint" style="margin-bottom:6px">見出しのチェックを外すと、その見出しから次の同じ（か上の）見出しの手前までを出力しません。</div>':'')+'<div style="display:flex;gap:8px;margin-bottom:8px"><button class="hb2" data-all="1">すべて選択</button><button class="hb2" data-all="0">すべて解除</button></div><div style="max-height:60vh;overflow:auto">'+rows+'</div></div><div class="dlg-f"><button class="hb2" id="xpCancel">キャンセル</button> <button class="hb2 pri" id="xpGo">出力</button></div></div>';
     document.body.appendChild(ov); var close=function(){ if(ov.parentNode) ov.parentNode.removeChild(ov); };
-    ov.addEventListener('click',function(e){ var a=e.target.getAttribute&&e.target.getAttribute('data-all'); if(a!=null){ [].forEach.call(ov.querySelectorAll('.xp-pg'),function(x){ x.checked=a==='1'; }); return; } if(e.target===ov||e.target.id==='xpCancel'){ close(); return; } if(e.target.id==='xpGo'){ var ids=[].filter.call(ov.querySelectorAll('.xp-pg'),function(x){ return x.checked; }).map(function(x){ return x.value; }); if(!ids.length){ alert('ページを1つ以上選んでください。'); return; } close(); window.__expIds=ids; try{ cb(); } finally { window.__expIds=null; } } }); }
-  function expPages(){ var ids=window.__expIds; return (state.pages||[]).filter(function(p){ return !ids||ids.indexOf(p.id)>=0; }); }
+    ov.addEventListener('change',function(e){ var t=e.target;
+      if(t.classList.contains('xp-pg')){ [].forEach.call(ov.querySelectorAll('.xp-h[data-pg="'+t.value+'"]'),function(x){ x.checked=t.checked; }); return; }
+      if(t.classList.contains('xp-h')){ var hs=[].slice.call(ov.querySelectorAll('.xp-h[data-pg="'+t.getAttribute('data-pg')+'"]')), ix=hs.indexOf(t), lv=+t.getAttribute('data-lv');
+        for(var q=ix+1;q<hs.length;q++){ if(+hs[q].getAttribute('data-lv')<=lv) break; hs[q].checked=t.checked; }
+        var pc=ov.querySelector('.xp-pg[value="'+t.getAttribute('data-pg')+'"]'); if(t.checked&&pc) pc.checked=true; } });
+    ov.addEventListener('click',function(e){ var a=e.target.getAttribute&&e.target.getAttribute('data-all'); if(a!=null){ [].forEach.call(ov.querySelectorAll('.xp-pg,.xp-h'),function(x){ x.checked=a==='1'; }); return; } if(e.target===ov||e.target.id==='xpCancel'){ close(); return; }
+      if(e.target.id==='xpGo'){ var ids=[].filter.call(ov.querySelectorAll('.xp-pg'),function(x){ return x.checked; }).map(function(x){ return x.value; }); if(!ids.length){ alert('ページを1つ以上選んでください。'); return; }
+        var skip={}, ns=0; [].forEach.call(ov.querySelectorAll('.xp-h'),function(x){ if(!x.checked){ skip[x.value]=1; ns++; } });
+        close(); window.__expIds=ids; window.__expSkip=ns?skip:null; try{ cb(); } finally { window.__expIds=null; window.__expSkip=null; } } }); }
+  function expPages(){ var ids=window.__expIds, skip=window.__expSkip; var ps=(state.pages||[]).filter(function(p){ return !ids||ids.indexOf(p.id)>=0; });
+    if(!skip) return ps;
+    return ps.map(function(p){ var out=[], cut=0; (p.blocks||[]).forEach(function(b){ var lv=HLV[b.type]&&plainText(b.html||'').trim()?HLV[b.type]:0; if(cut&&lv&&lv<=cut) cut=0; if(!cut&&lv&&skip[b.id]) cut=lv; if(!cut) out.push(b); }); return Object.assign({},p,{blocks:out}); }); }
   function exportNovel(){
     var steps=novelSteps();
     if(!steps.length){ alert('書き出す本文がありません。'); return; }
