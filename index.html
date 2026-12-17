@@ -3764,7 +3764,24 @@ try{ if('scrollRestoration' in history) history.scrollRestoration='manual'; }cat
     var off=sel.anchorOffset, before=(t.nodeValue.slice(0,off).match(/\u200B/g)||[]).length;
     t.nodeValue=t.nodeValue.replace(/\u200B/g,''); var r=document.createRange(); r.setStart(t,Math.max(0,off-before)); r.collapse(true); sel.removeAllRanges(); sel.addRange(r);
   },true);
-  function gotoHeading(id){ var pg=pageOfBlock(id); if(pg){ olOpen[pg.id]=true; if(pg.id!==state.curPage||editTarget){ beforePageChange(); detachEntryEdit(); state.curPage=pg.id; render(); afterPageChange(); } renderOutline(); } expandTo(id); var el=doc.querySelector('.block[data-id="'+id+'"]'); if(el) el.scrollIntoView({behavior:'smooth',block:'start'}); }
+  function gotoHeading(id){ var pg=pageOfBlock(id); if(pg){ olOpen[pg.id]=true; if(pg.id!==state.curPage||editTarget){ beforePageChange(); detachEntryEdit(); state.curPage=pg.id; render(); afterPageChange(); } renderOutline(); } expandTo(id); var el=doc.querySelector('.block[data-id="'+id+'"]'); if(el){ el.scrollIntoView({behavior:'smooth',block:'start'}); pinHeading(el); } }
+  /* 見出しへ移動したあと、画像の読み込みなどで上の高さが変わっても、しばらく見出しの位置を保つ（自分でスクロールしたらやめる） */
+  var pinTimer=null;
+  function pinHeading(el){
+    if(pinTimer){ clearInterval(pinTimer); pinTimer=null; }
+    var t0=Date.now(), stop=false, ev=['wheel','touchstart','keydown','mousedown'];
+    var off=function(e){ if(e&&e.type==='mousedown'&&e.target&&e.target.closest&&e.target.closest('.ol-hrow')) return; stop=true; };
+    ev.forEach(function(n){ window.addEventListener(n,off,{passive:true,capture:true}); });
+    var end=function(){ clearInterval(pinTimer); pinTimer=null; ev.forEach(function(n){ window.removeEventListener(n,off,{capture:true}); }); };
+    var want=parseFloat(getComputedStyle(el).scrollMarginTop)||0;
+    pinTimer=setInterval(function(){
+      var el2=(el.isConnected?el:doc.querySelector('.block[data-id="'+el.getAttribute('data-id')+'"]')); var dt=Date.now()-t0;
+      var busy=[].some.call(doc.querySelectorAll('img'),function(im){ return !im.complete; });
+      if(stop||!el2||dt>6000||(dt>2500&&!busy)){ end(); return; }
+      el=el2; var top=el.getBoundingClientRect().top;
+      if(Math.abs(top-want)>4){ var before=window.scrollY; el.scrollIntoView({behavior:dt<700?'smooth':'auto',block:'start'}); if(dt>=700&&Math.abs(window.scrollY-before)<1&&!busy) end(); }
+    },150);
+  }
   doc.addEventListener('click',function(e){ var a=e.target.closest('.hlink'); if(a){ e.preventDefault(); var id=a.getAttribute('data-h'); if(id) gotoHeading(id); } });
   function wrapSelectionFont(fontValue){
     focusDoc();
