@@ -6517,13 +6517,19 @@ try{ if('scrollRestoration' in history) history.scrollRestoration='manual'; }cat
   var dirtyDocs={};
   /* シナリオ単位の同期情報（端末ごとに保存）：base＝最後にクラウドと合わせた版、dirty＝その後この端末で編集した */
   function smKey(){ return 'scn_sync_meta::'+account; }
-  function smGet(){ try{ return JSON.parse(localStorage.getItem(smKey())||'{}')||{}; }catch(e){ return {}; } }
-  function smSet(m){ try{ localStorage.setItem(smKey(), JSON.stringify(m)); }catch(e){} }
+  /* 同期情報は端末の保存領域がいっぱいでも失われないよう、メモリ・localStorage・端末DB（IndexedDB）に持つ */
+  var smMem={}, smIdbTried={};
+  function smGet(){ var k=smKey(); if(smMem[k]) return JSON.parse(JSON.stringify(smMem[k])); var o=null; try{ o=JSON.parse(localStorage.getItem(k)||'null'); }catch(e){ o=null; }
+    if(!o){ o={}; if(!smIdbTried[k]&&idb&&idb.get){ smIdbTried[k]=1; idb.get(k).then(function(v){ var d=null; try{ d=JSON.parse(v||'null'); }catch(_){} if(d&&!Object.keys(smMem[k]||{}).length){ smMem[k]=d; } }).catch(function(){}); } }
+    smMem[k]=o; return JSON.parse(JSON.stringify(o)); }
+  function smSet(m){ var k=smKey(), j=JSON.stringify(m||{}); smMem[k]=JSON.parse(j); try{ localStorage.setItem(k, j); }catch(e){} try{ if(idb&&idb.set) idb.set(k, j).catch(function(){}); }catch(_){} }
   function smMark(id){ if(!id) return; var m=smGet(); m[id]=m[id]||{}; m[id].dirty=1; smSet(m); }
   function smDirtyIds(){ var m=smGet(); return Object.keys(m).filter(function(k){ return m[k]&&m[k].dirty; }); }
   function newVer(){ return 'v'+Date.now().toString(36)+Math.random().toString(36).slice(2,7); }
   function remoteVerOf(e){ return (e&&e.ver) || ('r'+((e&&e.rev)||0)+'_'+((e&&e.updated)||0)); }
-  function localDocRev(id){ if(state&&state.id===id) return state.rev||0; try{ var d=JSON.parse(localStorage.getItem(K_DOC(id))||'null'); return d?(d.rev||0):-1; }catch(_){ return -1; } }
+  function localDocRev(id){ if(state&&state.id===id) return state.rev||0; try{ var d=JSON.parse(localStorage.getItem(K_DOC(id))||'null'); if(d) return d.rev||0; }catch(_){ }
+    /* 本体が端末DBにだけある（容量の都合でlocalStorageに無い）ときは、一覧の版番号を使う */
+    try{ var ie=readIndex().filter(function(x){ return x&&x.id===id; })[0]; if(ie&&!ie.del) return ie.rev||0; }catch(_){ } return -1; }
   function parseCloudIndex(gd){ return readGistNamed(gd, cloudIdxFile()).then(function(raw){ var p=null; try{ p=raw?JSON.parse(raw):null; }catch(_){} return p; }); }
   function cloudIdxFile(){ return 'user-'+ghId()+'.json'; }
   function cloudDocFile(id){ return 'user-'+ghId()+'__'+id+'.json'; }
@@ -6775,6 +6781,7 @@ try{ if('scrollRestoration' in history) history.scrollRestoration='manual'; }cat
       got.forEach(function(x){ if(x.dj) apply(x.e, x.dj); });
       return fetchAll(conflicts);
     }).then(function(got){
+      var keepLocal=false;
       got.forEach(function(x){
         if(!x.dj) return;
         var nm=(idxMap[x.e.id]&&idxMap[x.e.id].name)||x.e.name||'無題';
@@ -6783,10 +6790,12 @@ try{ if('scrollRestoration' in history) history.scrollRestoration='manual'; }cat
           try{ var mine=(x.e.id===state.id)?JSON.stringify(state):localStorage.getItem(K_DOC(x.e.id)); if(mine) localStorage.setItem('scn_conflict_backup::'+account+'::'+x.e.id, mine); }catch(_){}
           apply(x.e, x.dj);
         } else {
-          var mm=smGet(); mm[x.e.id]={base:remoteVerOf(x.e),dirty:1}; smSet(mm);
+          var mm=smGet(); mm[x.e.id]={base:remoteVerOf(x.e),dirty:1}; smSet(mm); keepLocal=true;
         }
       });
       writeIdx();
+      /* 「この端末の版で上書き」を選んだら、実際にクラウドへ送る（送らないままだと次の確認でまた聞かれるため） */
+      if(keepLocal){ try{ schedulePush(); }catch(_){ } }
       if(curDeleted){ var vis=Object.keys(idxMap).map(function(k){return idxMap[k];}).filter(function(x){return !x.del;}); if(vis[0]) openDoc(vis[0].id); else newDoc('無題のシナリオ'); saveInd.textContent='削除を反映 '+now(); return; }
       if(curChanged){ keepUndoBeforeReplace(); if(load()){ if(typeof normBreaks==='function') normBreaks(); applyingSnap=true; render(); applyOutline(); updateDocName(); lastSnap=snapshot(); applyingSnap=false; } saveInd.textContent='最新を取得 '+now(); }
       else if(force) saveInd.textContent='同期済み '+now();
