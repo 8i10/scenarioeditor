@@ -5325,11 +5325,11 @@ try{ if('scrollRestoration' in history) history.scrollRestoration='manual'; }cat
       +'<span class="v-sp"></span>'
       +'<div class="send-bar" id="sendBar"><b class="sb-l">SEND</b><span class="sb-on">送信 ON</span><label class="sb-nm">送信者<input id="sbName" maxlength="40" list="sbChars"><datalist id="sbChars"></datalist></label><label class="sb-nm">送信先<select id="sbTab"></select></label><span class="sb-conn" id="sbConn"></span><button class="sb-off" id="sbOff" title="送信モードを終了">×</button></div>'
       +(((state.materials||[]).filter(function(m){return (m&&!m.flag&&((m.title&&m.title.trim())||(m.blocks&&m.blocks.length)||m.body));}).length || (state.npcs||[]).filter(function(n){return (n.name||n.notes||n.str||n.chat||n.skills||n.policy);}).length)?'<button class="hbtn vhb-emoji" id="vMat" title="データ">📚</button>':'')
-      +(((state.materials||[]).filter(function(m){return (m&&m.flag&&((m.title&&m.title.trim())||(m.blocks&&m.blocks.length)||m.body));}).length || cdefs.length)?'<button class="hbtn vhb-emoji" id="vFlag" title="フラグ">📍</button>':'')
       +((state.events||[]).filter(function(ev){return (ev&&((ev.title&&ev.title.trim())||(ev.blocks&&ev.blocks.length)||ev.body));}).length?'<button class="hbtn vhb-emoji" id="vEvt" title="イベント・質問">💡</button>':'')
+      +(((state.materials||[]).filter(function(m){return (m&&m.flag&&((m.title&&m.title.trim())||(m.blocks&&m.blocks.length)||m.body));}).length || cdefs.length)?'<button class="hbtn vhb-emoji" id="vFlag" title="フラグ">📍</button>':'')
       +'<button class="hbtn vhb-emoji" id="vPc" title="参加PC">👥</button>'
-      +'<button class="hbtn vhb-emoji" id="vSend" title="送信モード（本文クリックで送信／コピー）">📨</button>'
-      +'<button class="hbtn vhb-emoji" id="vClip" title="本文コピー">📋</button></div>';
+      +'<button class="hbtn vhb-emoji" id="vClip" title="本文コピー">📋</button>'
+      +'<button class="hbtn vhb-emoji" id="vSend" title="送信モード（本文クリックで送信／コピー）">📨</button></div>';
     var nav='<nav class="outline open" id="vOutlineNav"><div class="ol-search"><input type="search" id="olSearch" placeholder="🔍 データ内検索" autocomplete="off"><span class="ol-scount" id="olSCount"></span><div class="ol-pgt"><button id="vPgOn" class="on" title="本文のまとまりごとのコピーボタンと枠を表示するか">本文コピー枠</button><button id="vPgHead" class="on" title="まとまりコピーに本文の見出し（トグル見出しを含む）を含めるか">見出し込</button><button id="vPgBox" class="on" title="まとまりコピーに枠の見出しを含めるか">枠見出し込</button></div><div class="ol-fs"><span class="ol-fsl">文字サイズ</span><div class="seg" id="vFs"><button data-fs="xs"'+fsXs+'>極小</button><button data-fs="sm"'+fsSm+'>小</button><button data-fs="sm2"'+fsSm2+'>やや小</button><button data-fs="md"'+fsMd+'>中</button></div></div></div>'+olHTML+'</nav>';
     var ptHTML='<div class="print-toc">'+EXP.map(function(p){ var its=headingsOf(p.blocks); return '<div class="pt-p">'+esc(p.name||'ページ')+'</div>'+its.map(function(it){return '<a href="#b_'+it.id+'" class="pt-i lv'+it.lv+'">'+esc(it.t||'(無題)')+'</a>';}).join(''); }).join('')+'</div>';
     var pagesHTML=EXP.map(function(p,i){ return '<section class="scn-page'+(i===0?' scn-cur':'')+(i>0?' pb':'')+'" id="pg_'+p.id+'" data-name="'+esc(p.name||('ページ'+(i+1)))+'"><div class="doc">'+docBlocksHTML(p.blocks)+'</div></section>'; }).join('');
@@ -5633,7 +5633,7 @@ try{ if('scrollRestoration' in history) history.scrollRestoration='manual'; }cat
       +' .npc-pd.npc-chatpd{border:0;border-radius:0}'
       +' .npc-pd.npc-chatpd>summary{background:transparent;border-radius:0;padding:3px 2px 0}'
       +' .npc-pd.npc-chatpd>.npc-pdb{color:var(--accent);border-left:2px solid var(--line);margin:1px 0 0 4px;padding:0 2px 0 10px}'
-      +' .npc-copy{font-size:10px;font-weight:700;border:1px solid var(--line);border-radius:5px;background:var(--card);color:var(--text);padding:2px 5px;cursor:pointer;display:inline-flex;align-items:center;justify-content:center;vertical-align:middle;line-height:0}'
+      +' .tri{-webkit-user-select:none;user-select:none} .npc-copy{-webkit-user-select:none;user-select:none;font-size:10px;font-weight:700;border:1px solid var(--line);border-radius:5px;background:var(--card);color:var(--text);padding:2px 5px;cursor:pointer;display:inline-flex;align-items:center;justify-content:center;vertical-align:middle;line-height:0}'
       +' .npc-copy svg{display:block}'
       +' .npc-copy.npc-ccf{line-height:1;font-size:14px;width:24px;height:24px;padding:0;display:inline-flex;align-items:center;justify-content:center;box-sizing:border-box}'
       +' .npc-copy.copied{border-color:#1a9e4b}'
@@ -6518,11 +6518,33 @@ try{ if('scrollRestoration' in history) history.scrollRestoration='manual'; }cat
   /* シナリオ単位の同期情報（端末ごとに保存）：base＝最後にクラウドと合わせた版、dirty＝その後この端末で編集した */
   function smKey(){ return 'scn_sync_meta::'+account; }
   /* 同期情報は端末の保存領域がいっぱいでも失われないよう、メモリ・localStorage・端末DB（IndexedDB）に持つ */
-  var smMem={}, smIdbTried={};
-  function smGet(){ var k=smKey(); if(smMem[k]) return JSON.parse(JSON.stringify(smMem[k])); var o=null; try{ o=JSON.parse(localStorage.getItem(k)||'null'); }catch(e){ o=null; }
-    if(!o){ o={}; if(!smIdbTried[k]&&idb&&idb.get){ smIdbTried[k]=1; idb.get(k).then(function(v){ var d=null; try{ d=JSON.parse(v||'null'); }catch(_){} if(d&&!Object.keys(smMem[k]||{}).length){ smMem[k]=d; } }).catch(function(){}); } }
+  var smMem={}, smIdbTried={}, smLsBad={};
+  function smGet(){ var k=smKey(), o=null;
+    /* 書き込めている間は、ほかのタブとも共有される localStorage を正とする */
+    if(!smLsBad[k]){ try{ o=JSON.parse(localStorage.getItem(k)||'null'); }catch(e){ o=null; } if(o){ smMem[k]=o; return JSON.parse(JSON.stringify(o)); } }
+    if(smMem[k]) return JSON.parse(JSON.stringify(smMem[k]));
+    o={}; if(!smIdbTried[k]&&idb&&idb.get){ smIdbTried[k]=1; idb.get(k).then(function(v){ var d=null; try{ d=JSON.parse(v||'null'); }catch(_){} if(d&&!Object.keys(smMem[k]||{}).length){ smMem[k]=d; } }).catch(function(){}); }
     smMem[k]=o; return JSON.parse(JSON.stringify(o)); }
-  function smSet(m){ var k=smKey(), j=JSON.stringify(m||{}); smMem[k]=JSON.parse(j); try{ localStorage.setItem(k, j); }catch(e){} try{ if(idb&&idb.set) idb.set(k, j).catch(function(){}); }catch(_){} }
+  function smSet(m){ var k=smKey(), j=JSON.stringify(m||{}); smMem[k]=JSON.parse(j);
+    try{ localStorage.setItem(k, j); smLsBad[k]=0; }catch(e){ smLsBad[k]=1; try{ localStorage.removeItem(k); }catch(_){} } /* 書けなかった古い情報は残さない（古い情報で何度も確認が出るのを防ぐ） */
+    try{ if(idb&&idb.set) idb.set(k, j).catch(function(){}); }catch(_){} }
+  window.addEventListener('storage',function(ev){ try{ if(ev&&ev.key===smKey()&&!smLsBad[ev.key]) smMem[ev.key]=null; }catch(_){} });
+  /* この端末（ブラウザ）の印：自分が送った版を、ほかの端末の編集と取り違えないように */
+  /* 保存領域がいっぱいで localStorage に書けなくても、Cookie・端末DBに残して、読み込み直しても同じ印を使う */
+  function devCookie(){ try{ var m=/(?:^|;\s*)scn_dev_id=([^;]+)/.exec(document.cookie||''); return m?decodeURIComponent(m[1]):''; }catch(_){ return ''; } }
+  function devSave(v){ try{ localStorage.setItem('scn_dev_id',v); }catch(_){} try{ document.cookie='scn_dev_id='+encodeURIComponent(v)+';max-age=315360000;path=/;SameSite=Lax'; }catch(_){} try{ if(idb&&idb.set) idb.set('scn_dev_id',v).catch(function(){}); }catch(_){} }
+  var devKnown=false;
+  var DEV_ID=(function(){ var v=''; try{ v=localStorage.getItem('scn_dev_id')||''; }catch(_){} if(!v) v=devCookie(); if(v){ devKnown=true; devSave(v); } else v='d'+Date.now().toString(36)+Math.random().toString(36).slice(2,8); return v; })();
+  /* 同期を始める前に、端末DBに残した印と同期情報を読み込む（読み込み前に同期すると、自分の版を他の端末の版と取り違えるため） */
+  var smReady=false, smReadyP=null;
+  function smInit(){ if(smReady) return Promise.resolve(); if(smReadyP) return smReadyP;
+    var k=smKey(), done=function(){ smReady=true; };
+    var tasks=[];
+    if(!devKnown){ tasks.push((idb&&idb.get?idb.get('scn_dev_id'):Promise.resolve(null)).then(function(v){ if(v&&typeof v==='string') DEV_ID=v; devKnown=true; devSave(DEV_ID); },function(){ devKnown=true; devSave(DEV_ID); })); }
+    var hasLs=false; try{ hasLs=!!localStorage.getItem(k); }catch(_){}
+    if(!hasLs&&idb&&idb.get){ smIdbTried[k]=1; tasks.push(idb.get(k).then(function(v){ var d=null; try{ d=JSON.parse(v||'null'); }catch(_){} if(d){ var cur=smMem[k]||{}; Object.keys(cur).forEach(function(id){ d[id]=cur[id]; }); smMem[k]=d; } },function(){})); }
+    smReadyP=Promise.all(tasks).then(done,done); return smReadyP; }
+  var conflictAnswered={};
   function smMark(id){ if(!id) return; var m=smGet(); m[id]=m[id]||{}; m[id].dirty=1; smSet(m); }
   function smDirtyIds(){ var m=smGet(); return Object.keys(m).filter(function(k){ return m[k]&&m[k].dirty; }); }
   function newVer(){ return 'v'+Date.now().toString(36)+Math.random().toString(36).slice(2,7); }
@@ -6549,6 +6571,7 @@ try{ if('scrollRestoration' in history) history.scrollRestoration='manual'; }cat
   function pullAfterBlock(){ if(Date.now()-lastBlockPull<60000) return; lastBlockPull=Date.now(); ghPull(true); }
   function docHash(j){ try{ var o=JSON.parse(j); delete o.updated; delete o.rev; delete o.curPage; j=JSON.stringify(o); }catch(_){} var h=5381; for(var i=0;i<j.length;i++){ h=((h<<5)+h+j.charCodeAt(i))|0; } return 'h'+(h>>>0).toString(36)+'_'+j.length; }
   function doPush(retry){
+    if(!smReady){ smInit().then(function(){ doPush(retry); }); return; }
     if(pushing||Date.now()<backoffUntil) return; pushing=true;
     var ids=smDirtyIds(); if(state.id && dirtyDocs[state.id] && ids.indexOf(state.id)<0) ids.push(state.id);
     if(!ids.length){ pushing=false; return; }
@@ -6584,7 +6607,7 @@ try{ if('scrollRestoration' in history) history.scrollRestoration='manual'; }cat
             if(le&&le.del){ outIdx[x.id]={id:x.id,name:le.name||'',updated:le.updated||Date.now(),rev:le.rev||0,del:1,ver:ver}; if(gd&&gd.files&&gd.files[cloudDocFile(x.id)]) files[cloudDocFile(x.id)]=null; return; } /* 無いファイルの削除を送るとGitHubが受け付けない（422） */
             if(!x.j||!String(x.j).trim()){ delete vers[x.id]; return; } /* 空の内容はGitHubが受け付けない */
             var d=null; try{ d=JSON.parse(x.j); }catch(_){}
-            outIdx[x.id]={id:x.id,name:(d&&d.name)||(le&&le.name)||'',updated:(d&&d.updated)||(le&&le.updated)||0,rev:(d&&d.rev)||0,folder:(d&&d.folder)||(le&&le.folder)||'',ver:ver};
+            outIdx[x.id]={id:x.id,name:(d&&d.name)||(le&&le.name)||'',updated:(d&&d.updated)||(le&&le.updated)||0,rev:(d&&d.rev)||0,folder:(d&&d.folder)||(le&&le.folder)||'',ver:ver,dev:DEV_ID};
             files[cloudDocFile(x.id)]={content:x.j};
           });
           if(rmap && Object.keys(rmap).length===0){ /* クラウドが空・旧形式：端末の全シナリオを索引に載せる */ localIdx.forEach(function(e){ if(!outIdx[e.id] && !e.del){ var v=newVer(); vers[e.id]=vers[e.id]||v; outIdx[e.id]={id:e.id,name:e.name,updated:e.updated||0,rev:e.rev||0,folder:e.folder||'',ver:v}; } }); }
@@ -6655,7 +6678,7 @@ try{ if('scrollRestoration' in history) history.scrollRestoration='manual'; }cat
     var hint=document.getElementById('loginHint'); hint.textContent='接続中…';
     id=(id||'').trim().replace(/[^0-9A-Za-z_\-一-龠ぁ-んァ-ヶ]/g,'') || 'default';
     var prevAccount=account, prevToken=ghToken, prevGist=ghGist;
-    ghToken=token; account='id_'+id;
+    ghToken=token; account='id_'+id; smReady=false; smReadyP=null;
     function fail(msg){ account=prevAccount; ghToken=prevToken; ghGist=prevGist; throw new Error(msg); }
     var SCOPE_HELP='このトークンではGistを読み書きできません（404）。\n・GitHubの「classic」トークン作成時に「gist」のチェックを必ず入れてください（これが未チェックだと必ず404になります）。\n・複数人／複数端末では全員が「同じトークン」を使ってください（別トークンだと他人のGistは編集できません）。';
     function createGist(){
@@ -6688,6 +6711,7 @@ try{ if('scrollRestoration' in history) history.scrollRestoration='manual'; }cat
   var lastPullAt=0;
   function ghPull(force){
     if(!ghConnected()){ if(force) saveInd.textContent='未連携（同期オフ）'; return; }
+    if(!smReady){ smInit().then(function(){ ghPull(force); }); return; }
     var nowMs=Date.now();
     if(nowMs<backoffUntil){ if(force) saveInd.textContent='GitHubの回数制限のため同期を一時停止中（約'+Math.max(1,Math.round((backoffUntil-nowMs)/60000))+'分後に自動再開）'; return; }
     if(!force && (nowMs-lastPullAt < 4000)) return; /* 8秒以内の連続取得は間引き（レート制限回避） */
@@ -6755,13 +6779,15 @@ try{ if('scrollRestoration' in history) history.scrollRestoration='manual'; }cat
       if(!lExists){ take.push(e); return; }
       if(!m||m.base===undefined){ /* 初回（旧方式からの移行） */
         var lr=localDocRev(e.id);
-        if((e.rev||0)===lr){ meta[e.id]={base:rv,dirty:(m&&m.dirty)?1:0}; }
+        if((e.rev||0)===lr||(e.dev&&e.dev===DEV_ID)){ meta[e.id]={base:rv,dirty:(m&&m.dirty)?1:0}; }
         else if((e.rev||0)>lr && !dirtyDocs[e.id] && !(m&&m.dirty)) take.push(e);
         else conflicts.push(e);
         return;
       }
       if(m.base===rv) return;            /* クラウドは前回から変わっていない */
       if(!m.dirty) take.push(e);         /* この端末は未編集 → クラウド版を取り込む */
+      else if(e.dev&&e.dev===DEV_ID){ meta[e.id]={base:rv,dirty:1,h:m.h}; } /* この端末（別のタブなど）が送った版：確認せず、この端末の版を送り直す */
+      else if(conflictAnswered[e.id]===rv){ meta[e.id]={base:rv,dirty:1,h:m.h}; } /* 同じ版について、この端末の版を選んだばかり */
       else conflicts.push(e);            /* 両方で編集 → 確認 */
     });
     /* クラウドに無い端末のシナリオは送る対象にする */
@@ -6785,12 +6811,14 @@ try{ if('scrollRestoration' in history) history.scrollRestoration='manual'; }cat
       got.forEach(function(x){
         if(!x.dj) return;
         var nm=(idxMap[x.e.id]&&idxMap[x.e.id].name)||x.e.name||'無題';
+        /* クラウドの版の中身がこの端末と同じ（版番号と更新時刻が同じ）なら、確認しない */
+        try{ var rd=JSON.parse(x.dj), ld=(x.e.id===state.id)?state:JSON.parse(localStorage.getItem(K_DOC(x.e.id))||'null'); if(rd&&ld&&(rd.rev||0)===(ld.rev||0)&&(rd.updated||0)===(ld.updated||0)){ var ms=smGet(); ms[x.e.id]={base:remoteVerOf(x.e),dirty:0}; smSet(ms); return; } }catch(_){}
         var useCloud=confirm('「'+nm+'」は、この端末とほかの端末の両方で編集されています。\n\nOK：クラウドの版を取り込む（この端末の版は控えとして残します）\nキャンセル：この端末の版でクラウドを上書きする');
         if(useCloud){
           try{ var mine=(x.e.id===state.id)?JSON.stringify(state):localStorage.getItem(K_DOC(x.e.id)); if(mine) localStorage.setItem('scn_conflict_backup::'+account+'::'+x.e.id, mine); }catch(_){}
           apply(x.e, x.dj);
         } else {
-          var mm=smGet(); mm[x.e.id]={base:remoteVerOf(x.e),dirty:1}; smSet(mm); keepLocal=true;
+          var mm=smGet(); mm[x.e.id]={base:remoteVerOf(x.e),dirty:1}; smSet(mm); keepLocal=true; conflictAnswered[x.e.id]=remoteVerOf(x.e);
         }
       });
       writeIdx();
