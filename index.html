@@ -481,10 +481,10 @@
   .outline .ol-page .ol-tw{display:inline-block;width:12px;text-align:center;color:var(--muted);font-size:10px;transition:transform .12s;flex:0 0 12px}
   .outline .ol-pgroup.open>.ol-page .ol-tw{transform:rotate(90deg)}
   .outline .ol-page .ol-pname{flex:1;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
-  .outline .ol-page .ol-pedit,.outline .ol-page .ol-pdel,.outline .ol-page .ol-pmv,.outline .ol-page .ol-pdup{opacity:0;border:0;background:transparent;color:var(--muted);cursor:pointer;font-size:12px;padding:0 3px;border-radius:4px}
+  .outline .ol-page .ol-pedit,.outline .ol-page .ol-pdel,.outline .ol-page .ol-pmv,.outline .ol-page .ol-pdup,.outline .ol-page .ol-pcp{opacity:0;border:0;background:transparent;color:var(--muted);cursor:pointer;font-size:12px;padding:0 3px;border-radius:4px}
   .outline .ol-page .ol-pmv{font-size:9px;padding:0 1px}
-  .outline .ol-page:hover .ol-pedit,.outline .ol-page:hover .ol-pdel,.outline .ol-page:hover .ol-pmv,.outline .ol-page:hover .ol-pdup{opacity:1}
-  .outline .ol-page .ol-pedit:hover,.outline .ol-page .ol-pdel:hover,.outline .ol-page .ol-pmv:hover,.outline .ol-page .ol-pdup:hover{background:var(--card);color:var(--text)}
+  .outline .ol-page:hover .ol-pedit,.outline .ol-page:hover .ol-pdel,.outline .ol-page:hover .ol-pmv,.outline .ol-page:hover .ol-pdup,.outline .ol-page:hover .ol-pcp{opacity:1}
+  .outline .ol-page .ol-pedit:hover,.outline .ol-page .ol-pdel:hover,.outline .ol-page .ol-pmv:hover,.outline .ol-page .ol-pdup:hover,.outline .ol-page .ol-pcp:hover{background:var(--card);color:var(--text)}
   .outline .ol-heads{display:none}
   .outline .ol-pgroup.open>.ol-heads{display:block}
   .outline .ol-hrow{display:flex;align-items:center;gap:3px;cursor:pointer;font-size:12.5px;line-height:1.5;color:var(--accent);padding:2px 8px}
@@ -2749,6 +2749,33 @@ try{ if('scrollRestoration' in history) history.scrollRestoration='manual'; }cat
     state.pages.splice(idx+1,0,np); state.curPage=np.id; olOpen[np.id]=true;
     render(); applyOutline(); renderOutline(); window.scrollTo(0,0); afterPageChange(); persist();
   }
+  /* ページを他のシナリオへ複製：複製先を選ぶと、そのシナリオの最後のページとして追加する */
+  function copyPageToDoc(pid){
+    var src=null; (state.pages||[]).forEach(function(p){ if(p.id===pid) src=p; }); if(!src) return;
+    var docs=readIndex().filter(function(e){ return e&&!e.del&&e.id!==state.id; });
+    if(!docs.length){ alert('複製先のシナリオがありません。'); return; }
+    var ov=document.createElement('div'); ov.className='ovl show'; ov.style.zIndex='330';
+    ov.innerHTML='<div class="dlg"><div class="dlg-h">「'+esc(src.name||'ページ')+'」を複製するシナリオ</div><div class="dlg-b"><input class="pcp-q" placeholder="シナリオ名で絞り込み" style="width:100%;box-sizing:border-box;padding:6px 8px;margin-bottom:8px;border:1px solid var(--line);border-radius:6px;background:var(--bg);color:var(--text);font:inherit"><div class="pcp-list"></div></div><div class="dlg-f"><button class="hb2 pcp-x">キャンセル</button></div></div>';
+    document.body.appendChild(ov);
+    var list=ov.querySelector('.pcp-list'), q=ov.querySelector('.pcp-q');
+    var draw=function(){ var w=(q.value||'').trim(); list.innerHTML=docs.filter(function(e){ return !w||(e.name||'').indexOf(w)>=0; }).map(function(e){ return '<button class="pcp-it" data-id="'+e.id+'" style="display:block;width:100%;text-align:left;padding:8px 10px;margin:0 0 4px;border:1px solid var(--line);border-radius:6px;background:var(--card);color:var(--text);cursor:pointer;font:inherit">'+esc(e.name||'無題のシナリオ')+'</button>'; }).join('')||'<p class="fhint">該当するシナリオがありません。</p>'; };
+    draw(); q.addEventListener('input',draw);
+    var close=function(){ if(ov.parentNode) ov.parentNode.removeChild(ov); };
+    ov.addEventListener('click',function(ev){ if(ev.target===ov||ev.target.closest('.pcp-x')){ close(); return; }
+      var it=ev.target.closest('.pcp-it'); if(!it) return; var tid=it.getAttribute('data-id'), tnm=it.textContent; close();
+      var np={ id:pageId(), name:src.name||'ページ', blocks:cloneBlocksNewIds(JSON.parse(JSON.stringify(src.blocks||[]))) };
+      getDocJson(tid).then(function(j){ var o=null; try{ o=JSON.parse(j||'null'); }catch(_){}
+        if(!o||!(o.pages||o.blocks)){ alert('複製先のシナリオのデータが読めませんでした。'); return; }
+        if(!o.pages){ o.pages=[{id:pageId(),name:'ページ1',blocks:o.blocks||[]}]; delete o.blocks; }
+        o.pages.push(np); o.updated=Date.now(); o.rev=(o.rev||0)+1; var js=JSON.stringify(o);
+        try{ localStorage.setItem(K_DOC(tid), js); }catch(_){} try{ if(idb&&idb.set) idb.set(K_DOC(tid), js).catch(function(){}); }catch(_){}
+        var idx=readIndex().map(function(e){ return e.id===tid?Object.assign({},e,{updated:o.updated,rev:o.rev}):e; }); writeIndex(idx); try{ idb.set('scn_index', JSON.stringify(idx)).catch(function(){}); }catch(_){}
+        try{ dirtyDocs[tid]=1; smMark(tid); schedulePush(); }catch(_){}
+        try{ if(typeof renderFileList==='function') renderFileList(); }catch(_){}
+        saveInd.textContent='「'+tnm+'」へページを複製しました';
+      });
+    });
+  }
   function switchPage(id){ if(!(state.pages||[]).some(function(p){return p.id===id;})) return; if(id===state.curPage && !editTarget) return; beforePageChange(); detachEntryEdit(); state.curPage=id; render(); renderOutline(); window.scrollTo(0,0); afterPageChange(); persist(); }
   function renamePage(id){ var p=null; (state.pages||[]).forEach(function(x){if(x.id===id)p=x;}); if(!p) return; var nm=prompt('ページ名を入力', p.name); if(nm==null) return; p.name=(nm.trim()||p.name); renderOutline(); persist(); }
   function deletePage(id){ if((state.pages||[]).length<=1){ alert('最後のページは削除できません。'); return; } if(!confirm('このページを削除しますか？（元に戻せません）')) return; beforePageChange(); var i=-1; state.pages.forEach(function(x,ix){if(x.id===id)i=ix;}); if(i<0) return; state.pages.splice(i,1); if(state.curPage===id) state.curPage=state.pages[Math.max(0,i-1)].id; render(); renderOutline(); afterPageChange(); persist(); }
@@ -4247,6 +4274,7 @@ try{ if('scrollRestoration' in history) history.scrollRestoration='manual'; }cat
         +'<button class="ol-pmv" data-pdn="'+p.id+'" title="下へ移動">▼</button>'
         +'<button class="ol-pedit" data-pedit="'+p.id+'" title="名前変更">✎</button>'
         +'<button class="ol-pdup" data-pdup="'+p.id+'" title="ページを複製">⧉</button>'
+        +'<button class="ol-pcp" data-pcp="'+p.id+'" title="他のシナリオへ複製">⇢</button>'
         +'<button class="ol-pdel" data-pdel="'+p.id+'" title="ページ削除">🗑</button></div>';
       h+='<div class="ol-heads">'+renderHeadNodes(headingTree(p.blocks), p.id)+'</div></div>';
     });
@@ -4942,6 +4970,7 @@ try{ if('scrollRestoration' in history) history.scrollRestoration='manual'; }cat
     var pdn=e.target.closest('[data-pdn]'); if(pdn){ movePage(pdn.getAttribute('data-pdn'),1); return; }
     var ped=e.target.closest('[data-pedit]'); if(ped){ renamePage(ped.getAttribute('data-pedit')); return; }
     var pdp=e.target.closest('[data-pdup]'); if(pdp){ duplicatePage(pdp.getAttribute('data-pdup')); return; }
+    var pcp=e.target.closest('[data-pcp]'); if(pcp){ copyPageToDoc(pcp.getAttribute('data-pcp')); return; }
     var pdl=e.target.closest('[data-pdel]'); if(pdl){ deletePage(pdl.getAttribute('data-pdel')); return; }
     var htw=e.target.closest('[data-htw]'); if(htw){ var hid=htw.getAttribute('data-htw'); olOpen[hid]=!olOpen[hid]; renderOutline(); return; }
     var ptw=e.target.closest('[data-ptw]'); if(ptw){ var tid=ptw.getAttribute('data-ptw'); olOpen[tid]=!olOpen[tid]; if(tid!==state.curPage){ switchPage(tid); } else { renderOutline(); } return; }
@@ -5666,7 +5695,7 @@ try{ if('scrollRestoration' in history) history.scrollRestoration='manual'; }cat
       +' .ruby-t:hover::before{content:"";position:absolute;left:50%;bottom:100%;transform:translateX(-50%);border:5px solid transparent;border-top-color:#2b2b2b;z-index:100002;pointer-events:none}'
       +' .ruby-t.rb-below:hover::after{top:100%;bottom:auto;margin-top:6px;margin-bottom:0}'
       +' .ruby-t.rb-below:hover::before{top:100%;bottom:auto;border-top-color:transparent;border-bottom-color:#2b2b2b}'
-      +' .outline .ol-pedit,.outline .ol-pdel,.outline .ol-pmv,.outline .ol-pdup,.outline .ol-add,.outline .ol-ruby{display:none!important}'
+      +' .outline .ol-pedit,.outline .ol-pdel,.outline .ol-pmv,.outline .ol-pdup,.outline .ol-pcp,.outline .ol-add,.outline .ol-ruby{display:none!important}'
       +' .outline .ol-ttl{display:none!important}'
       +' .outline{transform:translateX(-100%)}'
       +' .outline.open{transform:none}'
