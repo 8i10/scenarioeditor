@@ -484,6 +484,12 @@
   .outline .ol-page .ol-pedit,.outline .ol-page .ol-pdel,.outline .ol-page .ol-pmv,.outline .ol-page .ol-pdup,.outline .ol-page .ol-pcp,.outline .ol-page .ol-pnc{opacity:0;border:0;background:transparent;color:var(--muted);cursor:pointer;font-size:12px;padding:0 3px;border-radius:4px}
   .outline .ol-page .ol-pmv{font-size:9px;padding:0 1px}
   .outline .ol-page:hover .ol-pedit,.outline .ol-page:hover .ol-pdel,.outline .ol-page:hover .ol-pmv,.outline .ol-page:hover .ol-pdup,.outline .ol-page:hover .ol-pcp,.outline .ol-page:hover .ol-pnc{opacity:1} .outline .ol-page .ol-nc{flex:none;font-size:10px;line-height:1;padding:2px 5px;margin-left:4px;border-radius:999px;border:1px solid var(--line);color:var(--muted)} .outline .ol-page.nocount .ol-pname{opacity:.65}
+  .outline .ol-page .ol-pmbtn{opacity:0;border:0;background:transparent;color:var(--muted);cursor:pointer;font-size:13px;line-height:1;padding:0 4px;border-radius:4px}
+  .outline .ol-page:hover .ol-pmbtn,.outline .ol-pmore.open .ol-pmbtn{opacity:1} .outline .ol-page .ol-pmbtn:hover,.outline .ol-pmore.open .ol-pmbtn{background:var(--card);color:var(--text)}
+  .outline .ol-pmenu{display:none;position:absolute;z-index:50;min-width:178px;padding:4px;background:var(--card);border:1px solid var(--line);border-radius:8px;box-shadow:0 6px 18px rgba(0,0,0,.18);font-weight:400}
+  .outline .ol-pmore.open .ol-pmenu{display:block}
+  .outline .ol-pmenu button{display:flex;align-items:center;gap:8px;width:100%;text-align:left;border:0;background:transparent;color:var(--text);cursor:pointer;font:inherit;font-size:12.5px;padding:6px 8px;border-radius:6px;white-space:nowrap}
+  .outline .ol-pmenu button:hover{background:var(--bg)} .outline .ol-pmenu .ic{width:16px;text-align:center;color:var(--muted)}
   .outline .ol-page .ol-pedit:hover,.outline .ol-page .ol-pdel:hover,.outline .ol-page .ol-pmv:hover,.outline .ol-page .ol-pdup:hover,.outline .ol-page .ol-pcp:hover,.outline .ol-page .ol-pnc:hover{background:var(--card);color:var(--text)}
   .outline .ol-heads{display:none}
   .outline .ol-pgroup.open>.ol-heads{display:block}
@@ -4276,13 +4282,15 @@ try{ if('scrollRestoration' in history) history.scrollRestoration='manual'; }cat
       var cur=pl?(pi===0):(p.id===state.curPage), open=!!olOpen[p.id];
       h+='<div class="ol-pgroup'+(open?' open':'')+'">';
       h+='<div class="ol-page'+(cur?' cur':'')+(p.nocount?' nocount':'')+'" data-page="'+p.id+'"><span class="ol-tw" data-ptw="'+p.id+'">▸</span><span class="ol-pname">'+esc(p.name||'ページ')+'</span>'+(p.nocount?'<span class="ol-nc" title="文字数に数えないページ">字数外</span>':'')
-        +'<button class="ol-pnc" data-pnc="'+p.id+'" title="'+(p.nocount?'文字数に数える':'文字数に数えない')+'">字</button>'
         +'<button class="ol-pmv" data-pup="'+p.id+'" title="上へ移動">▲</button>'
         +'<button class="ol-pmv" data-pdn="'+p.id+'" title="下へ移動">▼</button>'
         +'<button class="ol-pedit" data-pedit="'+p.id+'" title="名前変更">✎</button>'
-        +'<button class="ol-pdup" data-pdup="'+p.id+'" title="ページを複製">⧉</button>'
-        +'<button class="ol-pcp" data-pcp="'+p.id+'" title="他のシナリオへ複製">⇢</button>'
-        +'<button class="ol-pdel" data-pdel="'+p.id+'" title="ページ削除">🗑</button></div>';
+        +'<span class="ol-pmore"><button class="ol-pmbtn" title="その他">⋯</button><span class="ol-pmenu">'
+        +'<button data-pnc="'+p.id+'"><span class="ic">字</span>'+(p.nocount?'文字数に数える':'文字数に数えない（字数外）')+'</button>'
+        +'<button data-pcp="'+p.id+'"><span class="ic">⇢</span>他のシナリオへ複製</button>'
+        +'<button data-pdup="'+p.id+'"><span class="ic">⧉</span>複製</button>'
+        +'<button data-pdel="'+p.id+'"><span class="ic">🗑</span>削除</button>'
+        +'</span></span></div>';
       h+='<div class="ol-heads">'+renderHeadNodes(headingTree(p.blocks), p.id)+'</div></div>';
     });
     h+='</div>';
@@ -4968,7 +4976,18 @@ try{ if('scrollRestoration' in history) history.scrollRestoration='manual'; }cat
     var changed=false; chain.forEach(function(b){ if(b.collapsed){ b.collapsed=false; changed=true; } });
     if(changed) render();
   }
+  /* ページの「⋯」メニュー：マウスを乗せると開く（タップでも開閉）。しおりの外枠を基準に置き、一覧のスクロール枠で切れないようにする */
+  function olMenuOpen(mo){ [].forEach.call(outlineEl.querySelectorAll('.ol-pmore.open'),function(x){ if(x!==mo) x.classList.remove('open'); }); if(!mo) return; mo.classList.add('open');
+    var mn=mo.querySelector('.ol-pmenu'), br=mo.getBoundingClientRect(), orc=outlineEl.getBoundingClientRect(); mn.style.left='0px'; mn.style.top='0px';
+    var w=mn.offsetWidth, h=mn.offsetHeight, left=Math.max(4,Math.min(br.right-orc.left-w, orc.width-w-4)), top=br.bottom-orc.top;
+    if(br.bottom+h>window.innerHeight-6) top=Math.max(4,br.top-orc.top-h); mn.style.left=left+'px'; mn.style.top=top+'px'; }
+  var olMenuT=null;
+  outlineEl.addEventListener('mouseover',function(e){ var mo=e.target.closest&&e.target.closest('.ol-pmore'); if(!mo) return; clearTimeout(olMenuT); if(!mo.classList.contains('open')) olMenuOpen(mo); });
+  outlineEl.addEventListener('mouseout',function(e){ var mo=e.target.closest&&e.target.closest('.ol-pmore'); if(!mo) return; if(e.relatedTarget&&mo.contains(e.relatedTarget)) return; clearTimeout(olMenuT); olMenuT=setTimeout(function(){ mo.classList.remove('open'); },150); });
+  document.addEventListener('pointerdown',function(e){ if(!outlineEl) return; if(e.target.closest&&e.target.closest('.ol-pmore')) return; olMenuOpen(null); },true);
   outlineEl.addEventListener('click',function(e){
+    var pmb=e.target.closest('.ol-pmbtn'); if(pmb){ e.stopPropagation(); var mo0=pmb.parentNode; if(mo0.classList.contains('open')&&e.pointerType!=='mouse'&&e.detail) olMenuOpen(null); else olMenuOpen(mo0); return; }
+    if(e.target.closest('.ol-pmenu [data-pnc],.ol-pmenu [data-pcp],.ol-pmenu [data-pdup],.ol-pmenu [data-pdel]')) olMenuOpen(null);
     if(e.target.id==='olX'){ state.outlineOpen=false; applyOutline(); persist(); return; }
     if(e.target.id==='olAdd'){ addPage(); return; }
     if(e.target.id==='olRuby'){ openMat('ruby'); return; }
@@ -5703,7 +5722,7 @@ try{ if('scrollRestoration' in history) history.scrollRestoration='manual'; }cat
       +' .ruby-t:hover::before{content:"";position:absolute;left:50%;bottom:100%;transform:translateX(-50%);border:5px solid transparent;border-top-color:#2b2b2b;z-index:100002;pointer-events:none}'
       +' .ruby-t.rb-below:hover::after{top:100%;bottom:auto;margin-top:6px;margin-bottom:0}'
       +' .ruby-t.rb-below:hover::before{top:100%;bottom:auto;border-top-color:transparent;border-bottom-color:#2b2b2b}'
-      +' .outline .ol-pedit,.outline .ol-pdel,.outline .ol-pmv,.outline .ol-pdup,.outline .ol-pcp,.outline .ol-pnc,.outline .ol-nc,.outline .ol-add,.outline .ol-ruby{display:none!important}'
+      +' .outline .ol-pedit,.outline .ol-pdel,.outline .ol-pmv,.outline .ol-pdup,.outline .ol-pcp,.outline .ol-pnc,.outline .ol-pmore,.outline .ol-nc,.outline .ol-add,.outline .ol-ruby{display:none!important}'
       +' .outline .ol-ttl{display:none!important}'
       +' .outline{transform:translateX(-100%)}'
       +' .outline.open{transform:none}'
