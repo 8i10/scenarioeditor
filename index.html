@@ -5875,6 +5875,8 @@ try{ if('scrollRestoration' in history) history.scrollRestoration='manual'; }cat
       var tpl=root.querySelector('#ns-oltpl'); tpl.parentNode.removeChild(tpl);
       [].forEach.call(tpl.querySelectorAll('.ol-addrow,.ol-tw-e'),function(x){ x.parentNode.removeChild(x); });
       [].forEach.call(tpl.querySelectorAll('.ol-hrow[data-goto]'),function(x){ mkA(x,'#b_'+x.getAttribute('data-goto')); });
+      /* チェックボックスは本物のチェックボックスに置き換え、プログラムなしでもチェックできるようにする（保存はされない） */
+      [].forEach.call(root.querySelectorAll('[data-type="todo"]>.tick'),function(t){ var c=doc.createElement('input'); c.type='checkbox'; c.className='tick ns-tick'; var w=t.parentNode; if(w.classList.contains('done')){ c.setAttribute('checked',''); w.classList.remove('done'); } w.replaceChild(c,t); });
       var pages=[].slice.call(root.querySelectorAll('.ns-wrap > .scn-page[id^="pg_"]')), firstId=pages[0]?pages[0].id:'';
       pages.forEach(function(sec){
         var pid=sec.id.slice(3), ol=tpl.cloneNode(true);
@@ -5903,6 +5905,7 @@ try{ if('scrollRestoration' in history) history.scrollRestoration='manual'; }cat
       var pv=PN.map(function(k){ return ' .scnx-r #nsp-'+k+':checked~#'+k+'{transform:none!important} .scnx-r #nsp-'+k+':checked~.ns-wrap .ns-o-'+k+'{display:none!important} .scnx-r #nsp-'+k+':checked~.ns-wrap .ns-c-'+k+'{display:inline-flex!important}'; }).join('');
       return '<style>@font-face{font-family:"ScnX";src:url(data:font/otf;base64,'+btoa(bin)+') format("opentype")}'+cssText
         +' .scnx-r,.scnx-r *{font-family:"ScnX",sans-serif!important} .scnx-r .hbtn{text-decoration:none;display:inline-flex;align-items:center;justify-content:center;cursor:pointer}'
+        +' .scnx-r input.ns-tick{-webkit-appearance:none;appearance:none;margin:0;padding:0;box-sizing:border-box} .scnx-r input.ns-tick:checked{background:var(--red);border-color:var(--red)} .scnx-r input.ns-tick:checked::after{content:"";position:absolute;left:50%;top:45%;width:4px;height:8px;border:solid #fff;border-width:0 2px 2px 0;transform:translate(-50%,-50%) rotate(45deg);box-sizing:content-box}'
         +' .scnx-r .ns-r{position:fixed;left:-99px;top:0;opacity:0;pointer-events:none} .scnx-r .ns-xa{position:fixed;top:0;left:0;width:1px;height:1px}'
         +' .scnx-r .outline{transform:translateX(-100%)!important;transition:transform .25s ease} .scnx-r .outline:target{transform:none!important}'+pv
         +' .scnx-r .ns-c{display:none!important} .scnx-r .outline:target~.v-head .ns-o-ol{display:none!important} .scnx-r .outline:target~.v-head .ns-c-ol{display:inline-flex!important}'
