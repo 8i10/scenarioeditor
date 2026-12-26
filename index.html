@@ -5835,7 +5835,7 @@ try{ if('scrollRestoration' in history) history.scrollRestoration='manual'; }cat
       setTimeout(function(){URL.revokeObjectURL(a.href);},1000); };
     if(!PLAIN){ fin(null); return; }
     var oldInd=saveInd.textContent; saveInd.textContent='スマホ表示用の文字を作成中…';
-    buildMobileFallback(pagesHTML, css+vcss, '--fs:'+VFS.sm2+';--lh:'+lhVal()).then(function(fb){ saveInd.textContent=oldInd; fin(fb); },function(err){ saveInd.textContent=oldInd; if(confirm('スマホ表示用の文字を作れませんでした（'+((err&&err.message)||'通信エラー')+'）。\nインターネットにつながっているか確認してください。\n\nOK：スマホのプレビュー対応なしで保存する\nキャンセル：保存しない')) fin(null); });
+    buildMobileFallback({pages:pagesHTML,toc:ptHTML,mat:matHTML,flag:flagHTML,evt:evtHTML}, css+vcss, '--fs:'+VFS.sm2+';--lh:'+lhVal()).then(function(fb){ saveInd.textContent=oldInd; fin(fb); },function(err){ saveInd.textContent=oldInd; if(confirm('スマホ表示用の文字を作れませんでした（'+((err&&err.message)||'通信エラー')+'）。\nインターネットにつながっているか確認してください。\n\nOK：スマホのプレビュー対応なしで保存する\nキャンセル：保存しない')) fin(null); });
     });
   }
   function showPreview(blob){
@@ -5859,10 +5859,14 @@ try{ if('scrollRestoration' in history) history.scrollRestoration='manual'; }cat
   var JPFONT_URL='https://cdn.jsdelivr.net/npm/@expo-google-fonts/noto-sans-jp@0.4.4/400Regular/NotoSansJP_400Regular.ttf';
   var jpFontP=null;
   function loadScnxFont(){ if(!jpFontP){ jpFontP=Promise.all([window.opentype?Promise.resolve():injectScript(OT_URL), fetch(JPFONT_URL).then(function(r){ if(!r.ok) throw new Error('フォントを読み込めませんでした'); return r.arrayBuffer(); })]).then(function(x){ return window.opentype.parse(x[1]); }); jpFontP.catch(function(){ jpFontP=null; }); } return jpFontP; }
-  function buildMobileFallback(pagesHTML, cssText, wrapStyle){
+  function buildMobileFallback(parts, cssText, wrapStyle){
     return loadScnxFont().then(function(font){
-      var OT=window.opentype, doc=new DOMParser().parseFromString('<div id="scnxr">'+pagesHTML+'</div>','text/html'), root=doc.getElementById('scnxr');
-      [].forEach.call(root.querySelectorAll('script,button,.pg-hl,.send-tip'),function(x){ x.parentNode.removeChild(x); });
+      /* しおり（目次）・本文・データ・フラグ・イベントを縦に並べ、上部のリンクで移動できるようにする（プログラムなしで動く） */
+      var sec=function(id,h){ return h?'<section id="'+id+'" class="ns-sec">'+h+'</section>':''; };
+      var inner=sec('ns-toc','<div class="ns-h">しおり</div>'+(parts.toc||''))+'<div id="ns-body">'+(parts.pages||'')+'</div>'+sec('ns-mat',parts.mat)+sec('ns-flag',parts.flag)+sec('ns-evt',parts.evt);
+      var nav='<nav class="ns-nav"><a href="#ns-toc">☰ しおり</a>'+(parts.mat?'<a href="#ns-mat">📚 データ</a>':'')+(parts.flag?'<a href="#ns-flag">📍 フラグ</a>':'')+(parts.evt?'<a href="#ns-evt">💡 イベント・質問</a>':'')+'</nav>';
+      var OT=window.opentype, doc=new DOMParser().parseFromString('<div id="scnxr">'+inner+'</div>','text/html'), root=doc.getElementById('scnxr');
+      [].forEach.call(root.querySelectorAll('script,button,.pg-hl,.send-tip,#cntBody'),function(x){ x.parentNode.removeChild(x); });
       [].forEach.call(root.querySelectorAll('*'),function(el){ [].slice.call(el.attributes).forEach(function(a){ if(/^data-(cp|name|send)|^(title|alt)$/.test(a.name)) el.removeAttribute(a.name); }); });
       var tw=doc.createTreeWalker(root,4), nodes=[], n; while((n=tw.nextNode())) nodes.push(n);
       var map={}, list=[];
@@ -5875,9 +5879,14 @@ try{ if('scrollRestoration' in history) history.scrollRestoration='manual'; }cat
       var f=new OT.Font({familyName:'ScnX',styleName:'Regular',unitsPerEm:font.unitsPerEm,ascender:font.ascender,descender:font.descender,glyphs:glyphs});
       var u=new Uint8Array(f.toArrayBuffer()), bin='', CH=0x8000; for(var p=0;p<u.length;p+=CH) bin+=String.fromCharCode.apply(null,u.subarray(p,p+CH));
       return '<style>@font-face{font-family:"ScnX";src:url(data:font/otf;base64,'+btoa(bin)+') format("opentype")}'+cssText
-        +' .v-head,.outline,.npc-copy,.pg-hl{display:none!important} html,body{padding:0!important;margin:0!important} body>.wrap{margin:0 auto!important;padding:14px 16px 40px!important;max-width:900px!important;width:auto!important;transform:none!important} .scn-page{display:block!important} .block.collapsed>.children{display:block!important} .scnx-r,.scnx-r *{font-family:"ScnX",sans-serif!important} .ns-note{font:12px/1.6 sans-serif;color:#555;background:#f3f3f0;border-bottom:1px solid #ddd;padding:8px 14px}</style>'
-        +'<div class="ns-note">プレビュー表示です（本文のみ）。しおり・データ・コピーなどの機能は、Safari・Chromeなどのブラウザで開くと使えます。</div>'
-        +'<div class="wrap scnx-r" style="'+wrapStyle+'">'+root.innerHTML+'</div>';
+        +' .v-head,.outline,.npc-copy,.pg-hl{display:none!important} html,body{padding:0!important;margin:0!important} body>.wrap{margin:0 auto!important;padding:14px 16px 40px!important;max-width:900px!important;width:auto!important;transform:none!important} .scn-page{display:block!important} .block.collapsed>.children{display:block!important} .scnx-r,.scnx-r *{font-family:"ScnX",sans-serif!important} .ns-note{font:12px/1.6 sans-serif;color:#555;background:#f3f3f0;border-bottom:1px solid #ddd;padding:8px 14px}'
+        +' .ns-nav{position:sticky;top:0;z-index:20;display:flex;gap:6px;flex-wrap:wrap;padding:7px 10px;background:#2b2724} .ns-nav a{color:#fff;text-decoration:none;font:13px/1.2 sans-serif;padding:6px 10px;border:1px solid rgba(255,255,255,.3);border-radius:7px;background:rgba(255,255,255,.06)}'
+        +' .scnx-r [id]{scroll-margin-top:96px} .ns-sec{margin:0 0 28px} .ns-h{font-weight:800;font-size:1.3em;margin:4px 0 8px;letter-spacing:.04em}'
+        +' .scnx-r .print-toc{display:block!important;page-break-after:auto;border-bottom:1px solid #ccc;padding-bottom:12px} .scnx-r .print-toc .pt-i{display:block;line-height:1.9;color:#1a5fb4;text-decoration:none} .scnx-r .print-toc .pt-i.lv2{padding-left:1.2em} .scnx-r .print-toc .pt-i.lv3{padding-left:2.4em} .scnx-r .print-toc .pt-i.lv4,.scnx-r .print-toc .pt-i.lv5{padding-left:3.4em} .scnx-r .print-toc .pt-p{font-weight:800;margin:8px 0 2px}'
+        +' .scnx-r .mat-panel{position:static!important;transform:none!important;width:auto!important;max-width:none!important;display:block!important;border:1px solid var(--line,#ccc);border-radius:8px;overflow:hidden;z-index:auto!important} .scnx-r .mat-phead{height:auto!important;padding:9px 14px!important} .scnx-r .mat-pbody{overflow:visible!important} .scnx-r .mat-x{display:none!important}'
+        +' .ns-top{position:fixed;right:12px;bottom:14px;z-index:20;width:40px;height:40px;border-radius:50%;background:#2b2724;color:#fff;text-decoration:none;font:18px/40px sans-serif;text-align:center;box-shadow:0 3px 10px rgba(0,0,0,.25)}</style>'
+        +'<div id="ns-top" class="ns-note">プレビュー表示です。上のボタンで、しおり・データなどへ移動できます。コピー・編集などの機能は、Safari・Chromeなどのブラウザで開くと使えます。</div>'+nav
+        +'<div class="wrap scnx-r" style="'+wrapStyle+'">'+root.innerHTML+'</div><a class="ns-top" href="#ns-top" aria-label="いちばん上へ">↑</a>';
     });
   }
   function encodeViewerHTML(html,fb){
@@ -6012,7 +6021,7 @@ try{ if('scrollRestoration' in history) history.scrollRestoration='manual'; }cat
     var rows=pgs.map(function(p,i){ var hs=withHeads?pageHeads(p):[]; return '<div style="display:flex;align-items:center;gap:6px"><label class="xp-row" style="display:flex;gap:8px;align-items:center;padding:4px 0;font-size:13px;font-weight:700;min-width:0"><input type="checkbox" class="xp-pg" value="'+p.id+'" checked> '+esc(p.name||('ページ'+(i+1)))+'</label>'+edBox(p.id)+'</div>'
       +hs.map(function(h){ return '<div style="display:flex;align-items:center;gap:6px"><label class="xp-row" style="display:flex;gap:8px;align-items:center;padding:2px 0 2px '+(10+h.lv*14)+'px;font-size:12px;min-width:0"><input type="checkbox" class="xp-h" value="'+h.id+'" data-pg="'+p.id+'" data-lv="'+h.lv+'" checked> <span style="overflow:hidden;text-overflow:ellipsis;white-space:nowrap">'+esc(h.t)+'</span></label>'+edBox(h.id,p.id,h.lv)+'</div>'; }).join(''); }).join('');
     ov.innerHTML='<div class="dlg" style="max-width:480px"><div class="dlg-h">'+esc(title)+'：出力する'+(withHeads?'ページ・見出し':'ページ')+'</div><div class="dlg-b">'+(withHeads?'<div class="fhint" style="margin-bottom:6px">見出しのチェックを外すと、その見出しから次の同じ（か上の）見出しの手前までを出力しません。</div>':'')+'<div style="display:flex;gap:8px;margin-bottom:8px"><button class="hb2" data-all="1">すべて選択</button><button class="hb2" data-all="0">すべて解除</button></div><div style="max-height:'+(withHeads?'42':'60')+'vh;overflow:auto">'+rows+'</div>'+(withHeads?'<div style="font-weight:700;font-size:13px;margin:12px 0 4px">表示する機能</div><div style="display:flex;flex-wrap:wrap;gap:4px 14px">'+FEAT.map(function(f){ return '<label style="display:flex;gap:6px;align-items:center;font-size:12px"><input type="checkbox" class="xp-ft" value="'+f[0]+'" checked> '+f[1]+'</label>'; }).join('')+'</div><div class="fhint" style="margin-top:4px">データ・フラグ・イベントを外すと、その内容はファイルに入りません。</div>'
-      +'<label style="display:flex;gap:6px;align-items:flex-start;margin-top:10px;font-size:12.5px;font-weight:700"><input type="checkbox" id="xpPlain" style="margin-top:3px"'+(xpPlainOn?' checked':'')+'> スマホ・タブレット向け：ファイルアプリやLINEのプレビューでも読めるようにする</label><div class="fhint" style="margin:2px 0 0 22px">暗号化したまま、プレビュー用の表示も入れます（ソースを表示しても本文は読めません）。プレビューでは本文だけの表示になり、ボタン類は使えません。Safari・Chromeで開けば、いつもどおり使えます。作成にはインターネット接続が必要で、ファイルが少し大きくなります。</div>':'')+'</div><div class="dlg-f"><button class="hb2" id="xpCancel">キャンセル</button> <button class="hb2 pri" id="xpGo">出力</button></div></div>';
+      +'<label style="display:flex;gap:6px;align-items:flex-start;margin-top:10px;font-size:12.5px;font-weight:700"><input type="checkbox" id="xpPlain" style="margin-top:3px"'+(xpPlainOn?' checked':'')+'> スマホ・タブレット向け：ファイルアプリやLINEのプレビューでも読めるようにする</label><div class="fhint" style="margin:2px 0 0 22px">暗号化したまま、プレビュー用の表示も入れます（ソースを表示しても本文は読めません）。プレビューでも、しおり・データ・フラグ・イベントは見られます（コピー・編集などのボタンは使えません）。Safari・Chromeで開けば、いつもどおり使えます。作成にはインターネット接続が必要で、ファイルが少し大きくなります。</div>':'')+'</div><div class="dlg-f"><button class="hb2" id="xpCancel">キャンセル</button> <button class="hb2 pri" id="xpGo">出力</button></div></div>';
     document.body.appendChild(ov); var close=function(){ if(ov.parentNode) ov.parentNode.removeChild(ov); };
     ov.addEventListener('change',function(e){ var t=e.target;
       if(t.classList.contains('xp-ed')){ if(t.getAttribute('data-page')){ [].forEach.call(ov.querySelectorAll('.xp-ed[data-pg="'+t.value+'"]'),function(x){ x.checked=t.checked; }); return; }
