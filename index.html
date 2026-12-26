@@ -5853,8 +5853,8 @@ try{ if('scrollRestoration' in history) history.scrollRestoration='manual'; }cat
   })();
   document.getElementById('btnHtml').onclick=function(){ pickExportPages('HTMLで保存',function(){ exportHTML(false); },true); };
   /* 閲覧用HTMLの中身を暗号化して保存する（ソースを表示しても本文が読めないように）。開いたときにページ内で復元して表示する */
-  var ENC_DECODER='(function(){var e=document.getElementById("scn-enc");if(!e)return;var k=e.getAttribute("data-k"),kb=[];for(var i=0;i<k.length;i+=2)kb.push(parseInt(k.substr(i,2),16));var d=atob(e.textContent.replace(/\\s/g,"")),u=new Uint8Array(d.length);for(var j=0;j<d.length;j++)u[j]=d.charCodeAt(j)^kb[j%kb.length];e.parentNode.removeChild(e);document.write(new TextDecoder().decode(u).replace(/^<!DOCTYPE html>/i,""));})();';
-  /* スマホのファイルアプリ・LINEのプレビュー（プログラムが動かない表示）用：本文の文字を私用領域の文字に置き換え、
+  var ENC_DECODER='(function(){var e=document.getElementById("scn-enc");if(!e)return;var k=e.getAttribute("data-k"),kb=[];for(var i=0;i<k.length;i+=2)kb.push(parseInt(k.substr(i,2),16));var d=atob(e.textContent.replace(/\\s/g,"")),u=new Uint8Array(d.length);for(var j=0;j<d.length;j++)u[j]=d.charCodeAt(j)^kb[j%kb.length];e.parentNode.removeChild(e);document.write(new TextDecoder().decode(u).replace(/^<!DOCTYPE html>/i,"")+"<style>#scn-fb{display:none!important}</style>");document.addEventListener("DOMContentLoaded",function(){var f=document.getElementById("scn-fb");if(f)f.parentNode.removeChild(f);});})();';
+  /* スマホのファイルアプリ・LINEのプレビュー（プログラムが動かない表示。noscriptも表示されない）用：本文の文字を私用領域の文字に置き換え、
      その文字に元の字形を割り当てたフォントを埋め込む。ソースを見ても本文は読めず、表示だけ元どおりに見える */
   var OT_URL='https://cdnjs.cloudflare.com/ajax/libs/opentype.js/1.3.4/opentype.min.js';
   var JPFONT_URL='https://cdn.jsdelivr.net/npm/@expo-google-fonts/noto-sans-jp@0.4.4/400Regular/NotoSansJP_400Regular.ttf';
@@ -5905,7 +5905,7 @@ try{ if('scrollRestoration' in history) history.scrollRestoration='manual'; }cat
     var b64=btoa(bin).replace(/(.{1000})/g,'$1\n');
     var hex=Array.prototype.map.call(key,function(x){ return (x<16?'0':'')+x.toString(16); }).join('');
     return '<!DOCTYPE html><html lang="ja" data-theme="light"><head><meta charset="UTF-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>'+esc(state.name||'シナリオ')+'</title>'
-      +'<'+'script id="scn-enc" type="text/plain" data-k="'+hex+'">\n'+b64+'\n<\/script><'+'script>'+ENC_DECODER+'<\/script></head><body><noscript>'+(fb||'<div style="font-family:sans-serif;max-width:560px;margin:40px auto;padding:20px;border:1px solid #ccc;border-radius:10px;line-height:1.8;color:#222;background:#fff"><b>このファイルは、プログラムが動かない表示方法で開かれています。</b><br>Safari・Chrome などのブラウザ、または Dropbox・Google ドライブ などのアプリで開いてください。<br><small>iPhoneの「ファイル」アプリのプレビューや、Androidの「HTMLビューア」では表示できません。Androidでは「アプリで開く」から Chrome を選ぶと開けます。</small></div>')+'</noscript></body></html>';
+      +'<'+'script id="scn-enc" type="text/plain" data-k="'+hex+'">\n'+b64+'\n<\/script><'+'script>'+ENC_DECODER+'<\/script></head><body><div id="scn-fb">'+(fb||'<div style="font-family:sans-serif;max-width:560px;margin:40px auto;padding:20px;border:1px solid #ccc;border-radius:10px;line-height:1.8;color:#222;background:#fff"><b>このファイルは、プログラムが動かない表示方法で開かれています。</b><br>Safari・Chrome などのブラウザ、または Dropbox・Google ドライブ などのアプリで開いてください。<br><small>iPhoneの「ファイル」アプリのプレビューや、Androidの「HTMLビューア」では表示できません。Androidでは「アプリで開く」から Chrome を選ぶと開けます。</small></div>')+'</div></body></html>';
   }
   function decodeViewerHTML(text){
     var m=text.match(/<script id="scn-enc"[^>]*data-k="([0-9a-f]+)"[^>]*>([\s\S]*?)<\/script>/); if(!m) return text;
