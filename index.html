@@ -5367,7 +5367,7 @@ try{ if('scrollRestoration' in history) history.scrollRestoration='manual'; }cat
     return '<div class="block'+done+(b.bg?' has-bg':'')+'" data-type="'+b.type+'"'+did+style+'>'+tick+'<div class="be"'+us+'>'+asymPre+(b.html||(b.type==='p'?'<br>':''))+'</div></div>';
   }
   function nameKey(){ var s=((state.name||'')+'').trim()||'scn'; var h=5381; for(var i=0;i<s.length;i++){ h=(((h<<5)+h)+s.charCodeAt(i))>>>0; } return 'n'+h.toString(36); }
-  function exportHTML(preview,cb){ var EXP=preview?(state.pages||[]):expPages(); var HIDE=(!preview&&window.__expHide)||{}; var PLAIN=!preview; /* 書き出すファイルには常に、スマホ・タブレットのプレビュー用表示（プログラムが動かないときだけ出る）を入れる */
+  function exportHTML(preview,cb){ var EXP=preview?(state.pages||[]):expPages(); var HIDE=(!preview&&window.__expHide)||{}; var ENC=!preview&&!!window.__expEnc; /* 暗号化して保存するとき（出力画面のチェック）は、スマホ・タブレットのプレビュー用表示（プログラムが動かないときだけ出る）も入れる */
     var EDOFF=state.vEditOff||{}, NOED={}; EXP.forEach(function(p){ if(EDOFF[p.id]){ NOED['pg_'+p.id]=1; return; } var cut=0; (p.blocks||[]).forEach(function(b){ var lv=HLV[b.type]&&plainText(b.html||'').trim()?HLV[b.type]:0; if(cut&&lv&&lv<=cut) cut=0; if(!cut&&lv&&EDOFF[b.id]) cut=lv; if(cut) NOED[b.id]=1; }); });
     (state.embedFonts ? collectFontFaces() : Promise.resolve('')).then(function(faceCss){
     var css=document.querySelector('style').textContent;
@@ -5829,12 +5829,12 @@ try{ if('scrollRestoration' in history) history.scrollRestoration='manual'; }cat
       +'<'+'script>(function(){function fx(l){var b=l.parentElement;if(!b)return;b.style.removeProperty("padding-top");var cs=getComputedStyle(l);if(cs.position!=="absolute")return;var one=(parseFloat(cs.lineHeight)||parseFloat(cs.fontSize)*1.3)+parseFloat(cs.paddingTop)+parseFloat(cs.paddingBottom)+parseFloat(cs.borderTopWidth)+parseFloat(cs.borderBottomWidth);var ex=l.getBoundingClientRect().height-one;if(ex>2)b.style.setProperty("padding-top",(parseFloat(getComputedStyle(b).paddingTop)+ex)+"px","important");}var ls=[].slice.call(document.querySelectorAll(".block>.lbl"));ls.forEach(fx);if(window.ResizeObserver){var ro=new ResizeObserver(function(es){es.forEach(function(e){fx(e.target);});});ls.forEach(function(l){ro.observe(l);});}})();<\/script>'
       +'</body></html>';
     if(typeof cb==='function'){ cb(html); return; }
-    var fin=function(fb){ var blob=new Blob([encodeViewerHTML(html,fb)],{type:'text/html'});
+    var fin=function(fb){ var blob=new Blob([(preview||ENC)?encodeViewerHTML(html,fb):html],{type:'text/html'});
       if(preview){ showPreview(blob); return; }
       var a=document.createElement('a');
       a.href=URL.createObjectURL(blob); a.download=(state.name||'scenario')+'.html'; a.click();
       setTimeout(function(){URL.revokeObjectURL(a.href);},1000); };
-    if(!PLAIN){ fin(null); return; }
+    if(!ENC){ fin(null); return; }
     var oldInd=saveInd.textContent; saveInd.textContent='スマホ・タブレット用の表示を作成中…';
     buildMobileFallback({pages:pagesHTML,ol:olHTML,name:state.name||'',mat:matHTML,flag:flagHTML,evt:evtHTML}, css+vcss, '--fs:'+VFS.sm2+';--lh:'+lhVal()).then(function(fb){ saveInd.textContent=oldInd; fin(fb); },function(err){ saveInd.textContent=oldInd; if(confirm('スマホ・タブレット（ファイルアプリ等のプレビュー）用の表示を作れませんでした（'+((err&&err.message)||'通信エラー')+'）。\nインターネットにつながっているか確認してください。\n\nOK：スマホ・タブレット用の表示なしで保存する\nキャンセル：保存しない')) fin(null); });
     });
@@ -5875,6 +5875,8 @@ try{ if('scrollRestoration' in history) history.scrollRestoration='manual'; }cat
       var tpl=root.querySelector('#ns-oltpl'); tpl.parentNode.removeChild(tpl);
       [].forEach.call(tpl.querySelectorAll('.ol-addrow,.ol-tw-e'),function(x){ x.parentNode.removeChild(x); });
       [].forEach.call(tpl.querySelectorAll('.ol-hrow[data-goto]'),function(x){ mkA(x,'#b_'+x.getAttribute('data-goto')); });
+      /* チェックボックスは本物のチェックボックスに置き換え、プログラムなしでもチェックできるようにする（保存はされない） */
+      [].forEach.call(root.querySelectorAll('[data-type="todo"]>.tick'),function(t){ var c=doc.createElement('input'); c.type='checkbox'; c.className='tick ns-tick'; var w=t.parentNode; if(w.classList.contains('done')){ c.setAttribute('checked',''); w.classList.remove('done'); } w.replaceChild(c,t); });
       var pages=[].slice.call(root.querySelectorAll('.ns-wrap > .scn-page[id^="pg_"]')), firstId=pages[0]?pages[0].id:'';
       pages.forEach(function(sec){
         var pid=sec.id.slice(3), ol=tpl.cloneNode(true);
@@ -5903,12 +5905,13 @@ try{ if('scrollRestoration' in history) history.scrollRestoration='manual'; }cat
       var pv=PN.map(function(k){ return ' .scnx-r #nsp-'+k+':checked~#'+k+'{transform:none!important} .scnx-r #nsp-'+k+':checked~.ns-wrap .ns-o-'+k+'{display:none!important} .scnx-r #nsp-'+k+':checked~.ns-wrap .ns-c-'+k+'{display:inline-flex!important}'; }).join('');
       return '<style>@font-face{font-family:"ScnX";src:url(data:font/otf;base64,'+btoa(bin)+') format("opentype")}'+cssText
         +' .scnx-r,.scnx-r *{font-family:"ScnX",sans-serif!important} .scnx-r .hbtn{text-decoration:none;display:inline-flex;align-items:center;justify-content:center;cursor:pointer}'
+        +' .scnx-r input.ns-tick{-webkit-appearance:none;appearance:none;margin:0;padding:0;box-sizing:border-box} .scnx-r input.ns-tick:checked{background:var(--red);border-color:var(--red)} .scnx-r input.ns-tick:checked::after{content:"";position:absolute;left:50%;top:45%;width:4px;height:8px;border:solid #fff;border-width:0 2px 2px 0;transform:translate(-50%,-50%) rotate(45deg);box-sizing:content-box}'
         +' .scnx-r .ns-r{position:fixed;left:-99px;top:0;opacity:0;pointer-events:none} .scnx-r .ns-xa{position:fixed;top:0;left:0;width:1px;height:1px}'
         +' .scnx-r .outline{transform:translateX(-100%)!important;transition:transform .25s ease} .scnx-r .outline:target{transform:none!important}'+pv
         +' .scnx-r .ns-c{display:none!important} .scnx-r .outline:target~.v-head .ns-o-ol{display:none!important} .scnx-r .outline:target~.v-head .ns-c-ol{display:inline-flex!important}'
         +' .scnx-r .ol-hkids{display:block!important} .scnx-r a.ol-hrow,.scnx-r a.ol-page{text-decoration:none;color:inherit} .scnx-r .ol-hrow .ol-tw{visibility:hidden}'
         +' .scnx-r a.ol-x,.scnx-r label.mat-x{text-decoration:none;color:inherit;margin-left:auto;font-size:18px;line-height:1;padding:4px 8px;cursor:pointer}'
-        +' .scnx-r{padding-top:46px} .scnx-r .ns-wrap{margin-left:auto!important;margin-right:auto!important} .scnx-r .block.collapsed>.children{display:block!important} .scnx-r .scn-page .tri,.scnx-r .entry-doc .tri{display:none!important} .scnx-r .ns-wrap [id]{scroll-margin-top:56px}'
+        +' .scnx-r{padding-top:46px} .scnx-r .ns-wrap{margin-left:auto!important;margin-right:auto!important;padding-left:20px!important;padding-right:20px!important} .scnx-r .block.collapsed>.children{display:block!important} .scnx-r .scn-page .tri,.scnx-r .entry-doc .tri{display:none!important} .scnx-r .ns-wrap [id]{scroll-margin-top:56px}'
         +' .scnx-r .scn-page{display:block!important;content-visibility:visible!important;contain:none!important;transform:none!important}'
         +' @supports selector(:has(a)){ .scnx-r .ns-wrap .scn-page{display:none!important} .scnx-r .ns-wrap .scn-page:target,.scnx-r .ns-wrap .scn-page:has(:target){display:block!important} .scnx-r .ns-wrap:not(:has(.scn-page:target,.scn-page :target)) #'+firstId+'{display:block!important} }</style>'
         +'<div class="scnx-r">'+root.innerHTML+'</div>';
@@ -6045,7 +6048,7 @@ try{ if('scrollRestoration' in history) history.scrollRestoration='manual'; }cat
     var edBox=function(id,pg,lv){ return withHeads?'<label class="xp-edl" title="閲覧用HTMLの編集モード（✏️）で書き換えられるようにする" style="flex:none;margin-left:auto;display:flex;gap:4px;align-items:center;font-size:11px;font-weight:400;color:var(--muted);white-space:nowrap"><input type="checkbox" class="xp-ed" value="'+id+'"'+(pg?' data-pg="'+pg+'" data-lv="'+lv+'"':' data-page="1"')+(EDOFF[id]?'':' checked')+'>編集可</label>':''; };
     var rows=pgs.map(function(p,i){ var hs=withHeads?pageHeads(p):[]; return '<div style="display:flex;align-items:center;gap:6px"><label class="xp-row" style="display:flex;gap:8px;align-items:center;padding:4px 0;font-size:13px;font-weight:700;min-width:0"><input type="checkbox" class="xp-pg" value="'+p.id+'" checked> '+esc(p.name||('ページ'+(i+1)))+'</label>'+edBox(p.id)+'</div>'
       +hs.map(function(h){ return '<div style="display:flex;align-items:center;gap:6px"><label class="xp-row" style="display:flex;gap:8px;align-items:center;padding:2px 0 2px '+(10+h.lv*14)+'px;font-size:12px;min-width:0"><input type="checkbox" class="xp-h" value="'+h.id+'" data-pg="'+p.id+'" data-lv="'+h.lv+'" checked> <span style="overflow:hidden;text-overflow:ellipsis;white-space:nowrap">'+esc(h.t)+'</span></label>'+edBox(h.id,p.id,h.lv)+'</div>'; }).join(''); }).join('');
-    ov.innerHTML='<div class="dlg" style="max-width:480px"><div class="dlg-h">'+esc(title)+'：出力する'+(withHeads?'ページ・見出し':'ページ')+'</div><div class="dlg-b">'+(withHeads?'<div class="fhint" style="margin-bottom:6px">見出しのチェックを外すと、その見出しから次の同じ（か上の）見出しの手前までを出力しません。</div>':'')+'<div style="display:flex;gap:8px;margin-bottom:8px"><button class="hb2" data-all="1">すべて選択</button><button class="hb2" data-all="0">すべて解除</button></div><div style="max-height:'+(withHeads?'42':'60')+'vh;overflow:auto">'+rows+'</div>'+(withHeads?'<div style="font-weight:700;font-size:13px;margin:12px 0 4px">表示する機能</div><div style="display:flex;flex-wrap:wrap;gap:4px 14px">'+FEAT.map(function(f){ return '<label style="display:flex;gap:6px;align-items:center;font-size:12px"><input type="checkbox" class="xp-ft" value="'+f[0]+'" checked> '+f[1]+'</label>'; }).join('')+'</div><div class="fhint" style="margin-top:4px">データ・フラグ・イベントを外すと、その内容はファイルに入りません。</div>':'')+'</div><div class="dlg-f"><button class="hb2" id="xpCancel">キャンセル</button> <button class="hb2 pri" id="xpGo">出力</button></div></div>';
+    ov.innerHTML='<div class="dlg" style="max-width:480px"><div class="dlg-h">'+esc(title)+'：出力する'+(withHeads?'ページ・見出し':'ページ')+'</div><div class="dlg-b">'+(withHeads?'<div class="fhint" style="margin-bottom:6px">見出しのチェックを外すと、その見出しから次の同じ（か上の）見出しの手前までを出力しません。</div>':'')+'<div style="display:flex;gap:8px;margin-bottom:8px"><button class="hb2" data-all="1">すべて選択</button><button class="hb2" data-all="0">すべて解除</button></div><div style="max-height:'+(withHeads?'42':'60')+'vh;overflow:auto">'+rows+'</div>'+(withHeads?'<div style="font-weight:700;font-size:13px;margin:12px 0 4px">表示する機能</div><div style="display:flex;flex-wrap:wrap;gap:4px 14px">'+FEAT.map(function(f){ return '<label style="display:flex;gap:6px;align-items:center;font-size:12px"><input type="checkbox" class="xp-ft" value="'+f[0]+'" checked> '+f[1]+'</label>'; }).join('')+'</div><div class="fhint" style="margin-top:4px">データ・フラグ・イベントを外すと、その内容はファイルに入りません。</div>':'')+(withHeads?'<label style="display:flex;gap:6px;align-items:flex-start;margin-top:10px;font-size:12.5px;font-weight:700"><input type="checkbox" id="xpEnc" style="margin-top:3px"'+(xpEncOn?' checked':'')+'> 暗号化して保存する<span style="font-weight:400;color:var(--muted)">（ソースを見ても本文が読めない形式。スマホ・タブレットのファイルアプリ等のプレビュー用の表示も入ります。保存にインターネット接続が必要です）</span></label>':'')+'</div><div class="dlg-f"><button class="hb2" id="xpCancel">キャンセル</button> <button class="hb2 pri" id="xpGo">出力</button></div></div>';
     document.body.appendChild(ov); var close=function(){ if(ov.parentNode) ov.parentNode.removeChild(ov); };
     ov.addEventListener('change',function(e){ var t=e.target;
       if(t.classList.contains('xp-ed')){ if(t.getAttribute('data-page')){ [].forEach.call(ov.querySelectorAll('.xp-ed[data-pg="'+t.value+'"]'),function(x){ x.checked=t.checked; }); return; }
@@ -6061,7 +6064,9 @@ try{ if('scrollRestoration' in history) history.scrollRestoration='manual'; }cat
         var skip={}, ns=0; [].forEach.call(ov.querySelectorAll('.xp-h'),function(x){ if(!x.checked){ skip[x.value]=1; ns++; } });
         var hide={}, nh=0; [].forEach.call(ov.querySelectorAll('.xp-ft'),function(x){ if(!x.checked){ hide[x.value]=1; nh++; } });
         if(withHeads){ var eo={}, neo=0; [].forEach.call(ov.querySelectorAll('.xp-ed'),function(x){ if(!x.checked){ eo[x.value]=1; neo++; } }); var eoj=JSON.stringify(neo?eo:null), cur=JSON.stringify(state.vEditOff||null); if(eoj!==cur){ if(neo) state.vEditOff=eo; else delete state.vEditOff; persist(); } }
-        close(); window.__expIds=ids; window.__expSkip=ns?skip:null; window.__expHide=nh?hide:null; try{ cb(); } finally { window.__expIds=null; window.__expSkip=null; window.__expHide=null; } } }); }
+        var xe=ov.querySelector('#xpEnc'); if(xe){ xpEncOn=xe.checked; try{ localStorage.setItem('scn_xp_enc',xpEncOn?'1':''); }catch(_){} }
+        close(); window.__expIds=ids; window.__expSkip=ns?skip:null; window.__expHide=nh?hide:null; window.__expEnc=!!(xe&&xe.checked); try{ cb(); } finally { window.__expIds=null; window.__expSkip=null; window.__expHide=null; window.__expEnc=false; } } }); }
+  var xpEncOn=(function(){ try{ return localStorage.getItem('scn_xp_enc')==='1'; }catch(_){ return false; } })();
   function expPages(){ var ids=window.__expIds, skip=window.__expSkip; var ps=(state.pages||[]).filter(function(p){ return !ids||ids.indexOf(p.id)>=0; });
     if(!skip) return ps;
     return ps.map(function(p){ var out=[], cut=0; (p.blocks||[]).forEach(function(b){ var lv=HLV[b.type]&&plainText(b.html||'').trim()?HLV[b.type]:0; if(cut&&lv&&lv<=cut) cut=0; if(!cut&&lv&&skip[b.id]) cut=lv; if(!cut) out.push(b); }); return Object.assign({},p,{blocks:out}); }); }
