@@ -5834,7 +5834,13 @@ try{ if('scrollRestoration' in history) history.scrollRestoration='manual'; }cat
       var a=document.createElement('a');
       a.href=URL.createObjectURL(blob); a.download=(state.name||'scenario')+'.html'; a.click();
       setTimeout(function(){URL.revokeObjectURL(a.href);},1000); };
-    if(!ENC){ fin(null); return; }
+    if(!ENC){
+      /* 暗号化なし：スマホ・タブレットのファイルアプリ等のプレビュー（プログラムが動かない）用の表示を本文の前に入れる。
+         プログラムが動くときは、直後のスクリプトがすぐ取り除く（閲覧画面のidと重ならないように） */
+      if(!preview) buildMobileFallback({pages:pagesHTML,ol:olHTML,name:state.name||'',mat:matHTML,flag:flagHTML,evt:evtHTML}, '', '--fs:'+VFS.sm2+';--lh:'+lhVal(), true).then(function(fb){
+        html=html.replace('<body class="ol-open">','<body class="ol-open"><div id="scn-fb"><style>body>*:not(#scn-fb){display:none!important}</style>'+fb+'</div><'+'script>(function(){var f=document.getElementById("scn-fb");if(f)f.parentNode.removeChild(f);})();<\/script>'); fin(null);
+      },function(){ fin(null); }); else fin(null);
+      return; }
     var oldInd=saveInd.textContent; saveInd.textContent='スマホ・タブレット用の表示を作成中…';
     buildMobileFallback({pages:pagesHTML,ol:olHTML,name:state.name||'',mat:matHTML,flag:flagHTML,evt:evtHTML}, css+vcss, '--fs:'+VFS.sm2+';--lh:'+lhVal()).then(function(fb){ saveInd.textContent=oldInd; fin(fb); },function(err){ saveInd.textContent=oldInd; if(confirm('スマホ・タブレット（ファイルアプリ等のプレビュー）用の表示を作れませんでした（'+((err&&err.message)||'通信エラー')+'）。\nインターネットにつながっているか確認してください。\n\nOK：スマホ・タブレット用の表示なしで保存する\nキャンセル：保存しない')) fin(null); });
     });
@@ -5860,8 +5866,9 @@ try{ if('scrollRestoration' in history) history.scrollRestoration='manual'; }cat
   var JPFONT_URL='https://cdn.jsdelivr.net/npm/@expo-google-fonts/noto-sans-jp@0.4.4/400Regular/NotoSansJP_400Regular.ttf';
   var jpFontP=null;
   function loadScnxFont(){ if(!jpFontP){ jpFontP=Promise.all([window.opentype?Promise.resolve():injectScript(OT_URL), fetch(JPFONT_URL).then(function(r){ if(!r.ok) throw new Error('フォントを読み込めませんでした'); return r.arrayBuffer(); })]).then(function(x){ return window.opentype.parse(x[1]); }); jpFontP.catch(function(){ jpFontP=null; }); } return jpFontP; }
-  function buildMobileFallback(parts, cssText, wrapStyle){
-    return loadScnxFont().then(function(font){
+  /* plain=true（暗号化なしの保存）のときは文字の置き換えをせず、そのままの文字で作る */
+  function buildMobileFallback(parts, cssText, wrapStyle, plain){
+    return (plain?Promise.resolve(null):loadScnxFont()).then(function(font){
       /* 閲覧用HTMLと同じ見た目（上部バー・左のしおり・右のデータ類・ページごとの表示）。プログラムなしで動くよう、
          ページの切り替えとしおりの開閉はページ内リンク（:target）、データ類の開閉はラジオボタン（label）で行う。
          上部バーとしおりは各ページの中に置く（しおりを開いても表示中のページが変わらないように）。
@@ -5892,6 +5899,7 @@ try{ if('scrollRestoration' in history) history.scrollRestoration='manual'; }cat
       });
       [].forEach.call(root.querySelectorAll('script,button,.pg-hl,.send-tip,#cntBody'),function(x){ x.parentNode.removeChild(x); });
       [].forEach.call(root.querySelectorAll('*'),function(el){ [].slice.call(el.attributes).forEach(function(a){ if(/^data-(cp|name|send)|^(title|alt)$/.test(a.name)) el.removeAttribute(a.name); }); });
+      var bin=''; if(!plain){
       var tw=doc.createTreeWalker(root,4), nodes=[], n; while((n=tw.nextNode())) nodes.push(n);
       var map={}, list=[];
       nodes.forEach(function(t){ Array.from(t.nodeValue).forEach(function(ch){ if(map.hasOwnProperty(ch)||/\s/.test(ch)||list.length>=6400) return; map[ch]=0; var gg=font.charToGlyph(ch); if(gg&&gg.index>0) list.push(ch); }); });
@@ -5901,10 +5909,11 @@ try{ if('scrollRestoration' in history) history.scrollRestoration='manual'; }cat
       var glyphs=[new OT.Glyph({name:'.notdef',advanceWidth:Math.round(font.unitsPerEm/2),path:new OT.Path()})];
       list.forEach(function(ch,i){ var g=font.charToGlyph(ch); glyphs.push(new OT.Glyph({name:'g'+i,unicode:map[ch],advanceWidth:g.advanceWidth,path:g.path})); });
       var f=new OT.Font({familyName:'ScnX',styleName:'Regular',unitsPerEm:font.unitsPerEm,ascender:font.ascender,descender:font.descender,glyphs:glyphs});
-      var u=new Uint8Array(f.toArrayBuffer()), bin='', CH=0x8000; for(var p=0;p<u.length;p+=CH) bin+=String.fromCharCode.apply(null,u.subarray(p,p+CH));
+      var u=new Uint8Array(f.toArrayBuffer()), CH=0x8000; for(var p=0;p<u.length;p+=CH) bin+=String.fromCharCode.apply(null,u.subarray(p,p+CH));
+      }
       var pv=PN.map(function(k){ return ' .scnx-r #nsp-'+k+':checked~#'+k+'{transform:none!important} .scnx-r #nsp-'+k+':checked~.ns-wrap .ns-o-'+k+'{display:none!important} .scnx-r #nsp-'+k+':checked~.ns-wrap .ns-c-'+k+'{display:inline-flex!important}'; }).join('');
-      return '<style>@font-face{font-family:"ScnX";src:url(data:font/otf;base64,'+btoa(bin)+') format("opentype")}'+cssText
-        +' .scnx-r,.scnx-r *{font-family:"ScnX",sans-serif!important} .scnx-r .hbtn{text-decoration:none;display:inline-flex;align-items:center;justify-content:center;cursor:pointer}'
+      return '<style>'+(plain?'':'@font-face{font-family:"ScnX";src:url(data:font/otf;base64,'+btoa(bin)+') format("opentype")}')+cssText
+        +(plain?'':' .scnx-r,.scnx-r *{font-family:"ScnX",sans-serif!important}')+' .scnx-r .hbtn{text-decoration:none;display:inline-flex;align-items:center;justify-content:center;cursor:pointer}'
         +' .scnx-r input.ns-tick{-webkit-appearance:none;appearance:none;margin:0;padding:0;box-sizing:border-box} .scnx-r input.ns-tick:checked{background:var(--red);border-color:var(--red)} .scnx-r input.ns-tick:checked::after{content:"";position:absolute;left:50%;top:45%;width:4px;height:8px;border:solid #fff;border-width:0 2px 2px 0;transform:translate(-50%,-50%) rotate(45deg);box-sizing:content-box}'
         +' .scnx-r .ns-r{position:fixed;left:-99px;top:0;opacity:0;pointer-events:none} .scnx-r .ns-xa{position:fixed;top:0;left:0;width:1px;height:1px}'
         +' .scnx-r .outline{transform:translateX(-100%)!important;transition:transform .25s ease} .scnx-r .outline:target{transform:none!important}'+pv
